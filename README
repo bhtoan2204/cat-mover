@@ -1,0 +1,8 @@
+install package manager:
+  - cd ~
+  - git clone --depth=1 --single-branch --branch master https://github.com/microsoft/vcpkg.git
+  - ./vcpkg/bootstrap-vcpkg.sh
+let's build:
+  - make build
+let's run:
+  - make run

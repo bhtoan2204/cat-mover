@@ -1,0 +1,39 @@
+x-x11: &x11
+  environment:
+    - DISPLAY=${DISPLAY:-:0}
+    - XDG_RUNTIME_DIR=/tmp/runtime-root
+  volumes:
+    - /tmp/.X11-unix:/tmp/.X11-unix
+  network_mode: host
+
+services:
+  # ── CPU (default) ─────────────────────────────────────────────────────────
+  cat-mover:
+    <<: *x11
+    build:
+      context: .
+      args:
+        BUILD_IMAGE:   ubuntu:22.04
+        RUNTIME_IMAGE: ubuntu:22.04
+        USE_CUDA:      "OFF"
+    image: cat-mover:cpu
+
+  # ── GPU / CUDA  (docker compose --profile cuda up cat-mover-cuda) ─────────
+  cat-mover-cuda:
+    <<: *x11
+    build:
+      context: .
+      args:
+        BUILD_IMAGE:   nvidia/cuda:12.4.1-devel-ubuntu22.04
+        RUNTIME_IMAGE: nvidia/cuda:12.4.1-runtime-ubuntu22.04
+        USE_CUDA:      "ON"
+    image: cat-mover:cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    profiles:
+      - cuda
