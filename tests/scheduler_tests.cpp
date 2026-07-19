@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QFile>
 #include <QMetaObject>
 #include <QMovie>
 #include <QSettings>
@@ -10,11 +11,12 @@
 #include <QtTest>
 
 namespace {
-void writeAlarm(const QDateTime& dateTime, bool repeatDaily) {
+void writeAlarm(const QDateTime& dateTime, bool repeatDaily, const QString& mediaPath = QString()) {
     QSettings settings;
     settings.beginWriteArray("alarms", 1);
     settings.setArrayIndex(0);
     settings.setValue("dateTime", dateTime);
+    settings.setValue("mediaPath", mediaPath);
     settings.setValue("repeatDaily", repeatDaily);
     settings.endArray();
     settings.sync();
@@ -29,6 +31,7 @@ private slots:
     void init();
     void embeddedMovieIsValid();
     void overdueOneShotTriggersAndIsRemoved();
+    void overdueOneShotUsesConfiguredMediaName();
     void overdueDailyAlarmTriggersOnceAndMovesToFuture();
 
 private:
@@ -66,6 +69,22 @@ void SchedulerTests::overdueOneShotTriggersAndIsRemoved() {
     QSettings settings;
     QCOMPARE(settings.beginReadArray("alarms"), 0);
     settings.endArray();
+}
+
+void SchedulerTests::overdueOneShotUsesConfiguredMediaName() {
+    const QString mediaPath = m_settingsDirectory.path() + "/wake-up.gif";
+    QFile mediaFile(mediaPath);
+    QVERIFY(mediaFile.open(QIODevice::WriteOnly));
+    mediaFile.write("not really a gif, but enough to test the scheduler path");
+    mediaFile.close();
+
+    writeAlarm(QDateTime::currentDateTime().addSecs(-60), false, mediaPath);
+
+    SchedulerWindow window;
+    QSignalSpy triggered(&window, &SchedulerWindow::alarmTriggered);
+    QVERIFY(QMetaObject::invokeMethod(&window, "checkAlarms", Qt::DirectConnection));
+    QCOMPARE(triggered.count(), 1);
+    QCOMPARE(triggered.takeFirst().at(0).toString(), QStringLiteral("Đến giờ: wake-up.gif"));
 }
 
 void SchedulerTests::overdueDailyAlarmTriggersOnceAndMovesToFuture() {

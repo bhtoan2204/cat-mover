@@ -2,6 +2,7 @@
 #include "cuda_processor.h"
 #include <QApplication>
 #include <QCursor>
+#include <QFileInfo>
 #include <QImageReader>
 #include <QMouseEvent>
 #include <QScreen>
@@ -14,6 +15,10 @@ constexpr int kMoveIntervalMs = 16;
 constexpr int kScreenMargin = 24;
 constexpr int kMaximumWidth = 560;
 constexpr int kMaximumHeight = 260;
+
+QString defaultMediaPath() {
+    return QStringLiteral(":/cat.gif");
+}
 }
 
 CatWindow::CatWindow(QWidget* parent)
@@ -31,21 +36,11 @@ CatWindow::CatWindow(QWidget* parent)
     m_label->setAlignment(Qt::AlignCenter);
     layout->addWidget(m_label);
 
-    m_movie = new QMovie(":/cat.gif", {}, this);
+    m_movie = new QMovie(this);
     m_movie->setCacheMode(QMovie::CacheNone);
     connect(m_movie, &QMovie::error, this, [this]() { useFallback(); });
-    m_movieValid = m_movie->isValid();
-
-    QImageReader reader(":/cat.gif");
-    m_sourceSize = reader.size();
-
-    if (m_movieValid && m_useCuda) {
-        connect(m_movie, &QMovie::frameChanged, this, &CatWindow::onFrameChanged);
-    } else if (m_movieValid) {
-        m_label->setMovie(m_movie);
-    } else {
-        useFallback();
-    }
+    connect(m_movie, &QMovie::frameChanged, this, &CatWindow::onFrameChanged);
+    loadMedia(QString());
 
     m_autoHideTimer = new QTimer(this);
     m_autoHideTimer->setSingleShot(true);
@@ -57,7 +52,9 @@ CatWindow::CatWindow(QWidget* parent)
     connect(m_moveTimer, &QTimer::timeout, this, &CatWindow::updatePosition);
 }
 
-void CatWindow::showCat() {
+void CatWindow::showCat(const QString& mediaPath) {
+    loadMedia(mediaPath);
+
     QScreen* screen = QApplication::screenAt(QCursor::pos());
     if (!screen) screen = QApplication::primaryScreen();
     if (!screen) return;
@@ -78,6 +75,10 @@ void CatWindow::showCat() {
 
     m_label->setFixedSize(targetSize);
     setFixedSize(targetSize);
+    if (m_staticImageValid) {
+        m_label->setPixmap(m_staticPixmap.scaled(
+            targetSize, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    }
 
     const int y = available.y() + available.height() - height() - kScreenMargin;
     m_startPosition = QPoint(
@@ -99,6 +100,7 @@ void CatWindow::showCat() {
 }
 
 void CatWindow::onFrameChanged(int frameNumber) {
+    if (!m_movieValid || !m_useCuda) return;
     QImage processed = CudaProcessor::processFrame(m_movie->currentImage(), frameNumber);
     if (!processed.isNull()) m_label->setPixmap(QPixmap::fromImage(processed));
 }
@@ -122,8 +124,56 @@ void CatWindow::stopAndHide() {
     hide();
 }
 
+bool CatWindow::loadMedia(const QString& mediaPath) {
+    const QString nextMediaPath = mediaPath.trimmed().isEmpty()
+        ? defaultMediaPath()
+        : mediaPath.trimmed();
+    if (nextMediaPath == m_mediaPath && (m_movieValid || m_staticImageValid)) return true;
+
+    m_mediaPath = nextMediaPath;
+    m_movie->stop();
+    m_movieValid = false;
+    m_staticImageValid = false;
+    m_staticPixmap = QPixmap();
+    m_label->setMovie(nullptr);
+    m_label->clear();
+    m_label->setStyleSheet(QString());
+
+    const bool isResource = m_mediaPath.startsWith(QStringLiteral(":/"));
+    if (!isResource && !QFileInfo::exists(m_mediaPath)) {
+        useFallback();
+        return false;
+    }
+
+    QImageReader reader(m_mediaPath);
+    m_sourceSize = reader.size();
+
+    if (reader.supportsAnimation() || m_mediaPath.endsWith(QStringLiteral(".gif"), Qt::CaseInsensitive)) {
+        m_movie->setFileName(m_mediaPath);
+        m_movie->setCacheMode(QMovie::CacheNone);
+        m_movieValid = m_movie->isValid();
+        if (m_movieValid) {
+            if (!m_useCuda) m_label->setMovie(m_movie);
+            if (m_sourceSize.isEmpty()) m_sourceSize = QSize(400, 183);
+            return true;
+        }
+    }
+
+    m_staticPixmap.load(m_mediaPath);
+    m_staticImageValid = !m_staticPixmap.isNull();
+    if (m_staticImageValid) {
+        m_sourceSize = m_staticPixmap.size();
+        return true;
+    }
+
+    useFallback();
+    return false;
+}
+
 void CatWindow::useFallback() {
     m_movieValid = false;
+    m_staticImageValid = false;
+    m_staticPixmap = QPixmap();
     m_sourceSize = QSize(160, 160);
     m_movie->stop();
     m_label->setMovie(nullptr);

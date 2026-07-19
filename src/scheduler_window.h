@@ -4,6 +4,7 @@
 #include <QDateTimeEdit>
 #include <QListWidget>
 #include <QLabel>
+#include <QLineEdit>
 #include <QTimer>
 #include <QTime>
 #include <QCheckBox>
@@ -30,12 +31,15 @@ protected:
 private slots:
     void addAlarm();
     void removeAlarm();
+    void chooseMedia();
+    void clearMedia();
     void checkAlarms();
 
 private:
     struct Alarm {
         QDateTime dateTime;
         QTime repeatTime;
+        QString mediaPath;
         bool repeatDaily = false;
         bool triggered   = false;
     };
@@ -47,10 +51,12 @@ private:
     bool advanceDailyAlarm(Alarm& alarm, const QDateTime& now);
     void updateAlarmList();
     void updateStatus();
-    void triggerCat(int dueCount);
+    QString mediaLabel(const QString& mediaPath) const;
+    void triggerCat(int dueCount, const QString& mediaPath);
 
     QDateTimeEdit* m_dtEdit      = nullptr;
     QCheckBox*     m_repeatCheck = nullptr;
+    QLineEdit*     m_mediaEdit   = nullptr;
     QListWidget*   m_alarmList   = nullptr;
     QLabel*        m_statusLabel = nullptr;
     QTimer*        m_checkTimer  = nullptr;

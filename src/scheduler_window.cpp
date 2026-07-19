@@ -5,6 +5,9 @@
 #include <QPushButton>
 #include <QCloseEvent>
 #include <QDebug>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHBoxLayout>
 #include <QMessageBox>
 #include <QSettings>
 #include <algorithm>
@@ -65,6 +68,21 @@ void SchedulerWindow::setupUI() {
     m_repeatCheck = new QCheckBox("Lặp lại hàng ngày", schedGroup);
     schedLayout->addWidget(m_repeatCheck);
 
+    auto* mediaLayout = new QHBoxLayout();
+    m_mediaEdit = new QLineEdit(schedGroup);
+    m_mediaEdit->setReadOnly(true);
+    m_mediaEdit->setPlaceholderText("Dùng GIF mặc định");
+    mediaLayout->addWidget(m_mediaEdit, 1);
+
+    auto* chooseMediaBtn = new QPushButton("Chọn ảnh/GIF", schedGroup);
+    connect(chooseMediaBtn, &QPushButton::clicked, this, &SchedulerWindow::chooseMedia);
+    mediaLayout->addWidget(chooseMediaBtn);
+
+    auto* clearMediaBtn = new QPushButton("Mặc định", schedGroup);
+    connect(clearMediaBtn, &QPushButton::clicked, this, &SchedulerWindow::clearMedia);
+    mediaLayout->addWidget(clearMediaBtn);
+    schedLayout->addLayout(mediaLayout);
+
     auto* addBtn = new QPushButton("＋  Thêm lịch hẹn", schedGroup);
     addBtn->setStyleSheet(
         "QPushButton { background:#4CAF50; color:white; border-radius:5px; padding:7px; font-weight:bold; }"
@@ -106,7 +124,14 @@ void SchedulerWindow::addAlarm() {
         QMessageBox::warning(this, "Lỗi", "Vui lòng chọn thời gian trong tương lai.");
         return;
     }
-    m_alarms.push_back({when, when.time(), m_repeatCheck->isChecked(), false});
+
+    const QString mediaPath = m_mediaEdit->text().trimmed();
+    if (!mediaPath.isEmpty() && !QFileInfo::exists(mediaPath)) {
+        QMessageBox::warning(this, "Lỗi", "File ảnh/GIF đã chọn không còn tồn tại.");
+        return;
+    }
+
+    m_alarms.push_back({when, when.time(), mediaPath, m_repeatCheck->isChecked(), false});
     sortAlarms();
     saveAlarms();
     updateAlarmList();
@@ -114,6 +139,7 @@ void SchedulerWindow::addAlarm() {
 
     m_dtEdit->setMinimumDateTime(now);
     m_dtEdit->setDateTime(now.addSecs(60));
+    clearMedia();
 }
 
 void SchedulerWindow::removeAlarm() {
@@ -125,10 +151,24 @@ void SchedulerWindow::removeAlarm() {
     updateStatus();
 }
 
+void SchedulerWindow::chooseMedia() {
+    const QString path = QFileDialog::getOpenFileName(
+        this,
+        "Chọn ảnh hoặc GIF",
+        QString(),
+        "Ảnh và GIF (*.gif *.png *.jpg *.jpeg *.bmp *.webp);;Tất cả file (*)");
+    if (!path.isEmpty()) m_mediaEdit->setText(path);
+}
+
+void SchedulerWindow::clearMedia() {
+    m_mediaEdit->clear();
+}
+
 void SchedulerWindow::checkAlarms() {
     QDateTime now = QDateTime::currentDateTime();
     bool dirty = false;
     int dueCount = 0;
+    QString dueMediaPath;
 
     for (auto& alarm : m_alarms) {
         if (!alarm.dateTime.isValid()) {
@@ -139,6 +179,7 @@ void SchedulerWindow::checkAlarms() {
 
         if (alarm.dateTime <= now) {
             ++dueCount;
+            if (dueMediaPath.isEmpty()) dueMediaPath = alarm.mediaPath;
             dirty = true;
             if (alarm.repeatDaily) {
                 if (!advanceDailyAlarm(alarm, now)) alarm.triggered = true;
@@ -160,7 +201,7 @@ void SchedulerWindow::checkAlarms() {
         updateStatus();
     }
 
-    if (dueCount > 0) triggerCat(dueCount);
+    if (dueCount > 0) triggerCat(dueCount, dueMediaPath);
 }
 
 void SchedulerWindow::loadAlarms() {
@@ -179,6 +220,7 @@ void SchedulerWindow::loadAlarms() {
         QTime repeatTime = settings.value("repeatTime", dateTime.time()).toTime();
         if (!repeatTime.isValid()) repeatTime = dateTime.time();
         m_alarms.push_back({dateTime, repeatTime,
+                            settings.value("mediaPath").toString(),
                             settings.value("repeatDaily", false).toBool(), false});
     }
     settings.endArray();
@@ -196,6 +238,7 @@ void SchedulerWindow::saveAlarms() const {
         settings.setArrayIndex(i);
         settings.setValue("dateTime", m_alarms[i].dateTime);
         settings.setValue("repeatTime", m_alarms[i].repeatTime);
+        settings.setValue("mediaPath", m_alarms[i].mediaPath);
         settings.setValue("repeatDaily", m_alarms[i].repeatDaily);
     }
     settings.endArray();
@@ -243,6 +286,7 @@ void SchedulerWindow::updateAlarmList() {
     for (const auto& alarm : m_alarms) {
         QString text = alarm.dateTime.toString("dd/MM/yyyy  HH:mm:ss");
         if (alarm.repeatDaily) text += "  (hàng ngày)";
+        text += "  •  " + mediaLabel(alarm.mediaPath);
         m_alarmList->addItem(text);
     }
 }
@@ -258,10 +302,16 @@ void SchedulerWindow::updateStatus() {
         m_statusLabel->setText("Chưa có lịch hẹn nào.");
 }
 
-void SchedulerWindow::triggerCat(int dueCount) {
-    m_catWindow->showCat();
+QString SchedulerWindow::mediaLabel(const QString& mediaPath) const {
+    if (mediaPath.trimmed().isEmpty()) return QStringLiteral("GIF mặc định");
+    const QFileInfo info(mediaPath);
+    return info.fileName().isEmpty() ? mediaPath : info.fileName();
+}
+
+void SchedulerWindow::triggerCat(int dueCount, const QString& mediaPath) {
+    m_catWindow->showCat(mediaPath);
     const QString message = dueCount == 1
-        ? QStringLiteral("Mèo xuất hiện!")
+        ? QStringLiteral("Đến giờ: %1").arg(mediaLabel(mediaPath))
         : QStringLiteral("%1 lịch hẹn vừa đến giờ!").arg(dueCount);
     emit alarmTriggered(message);
 }
