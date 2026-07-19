@@ -1,8 +1,122 @@
-install package manager:
-  - cd ~
-  - git clone --depth=1 --single-branch --branch master https://github.com/microsoft/vcpkg.git
-  - ./vcpkg/bootstrap-vcpkg.sh
-let's build:
-  - make build
-let's run:
-  - make run
+# Cat Mover
+
+Ứng dụng hẹn giờ desktop viết bằng C++17 và Qt 6. Khi đến giờ, Nyan Cat xuất hiện và chạy ngang phần dưới màn hình trong 10 giây. Lịch hẹn được lưu bằng `QSettings`, nên vẫn còn sau khi khởi động lại ứng dụng.
+
+## Tính năng
+
+- Hẹn giờ một lần hoặc lặp lại hằng ngày.
+- Không bỏ lỡ lịch khi máy vừa sleep hoặc event loop bị trễ.
+- Thu nhỏ xuống system tray khi desktop hỗ trợ; nếu không có tray, nút đóng sẽ thoát bình thường.
+- Hiển thị đúng trên nhiều kích thước màn hình và màn hình đang đặt con trỏ.
+- CPU fallback mặc định; có thể bật hiệu ứng khung hình bằng CUDA.
+
+## Build native trên Ubuntu/Debian
+
+Cài công cụ build và Qt 6:
+
+```bash
+sudo apt update
+sudo apt install build-essential cmake qt6-base-dev qt6-qpa-plugins
+```
+
+Build và chạy bản CPU:
+
+```bash
+make build
+make test
+make run
+```
+
+Có thể cấu hình riêng thư mục và kiểu build:
+
+```bash
+make build BUILD_DIR=build-debug BUILD_TYPE=Debug
+```
+
+Hoặc dùng CMake trực tiếp:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DUSE_CUDA=OFF
+cmake --build build --parallel
+./build/DesktopCat
+```
+
+Nếu CMake báo không tìm thấy `Qt6Config.cmake` hoặc `Qt6Widgets`, nghĩa là máy chưa có Qt 6 development files hoặc CMake chưa biết đường dẫn Qt. Cách sửa phổ biến nhất trên Ubuntu/Debian là:
+
+```bash
+sudo apt update
+sudo apt install build-essential cmake qt6-base-dev qt6-qpa-plugins
+```
+
+Nếu cài Qt bằng Qt Online Installer, truyền prefix của bộ Qt đang dùng:
+
+```bash
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/duong/dan/toi/Qt/6.x.x/gcc_64
+```
+
+## Build bằng vcpkg
+
+`vcpkg.json` được dùng khi truyền toolchain của vcpkg cho CMake:
+
+```bash
+git clone https://github.com/microsoft/vcpkg.git "$HOME/vcpkg"
+"$HOME/vcpkg/bootstrap-vcpkg.sh"
+make build VCPKG_ROOT="$HOME/vcpkg"
+```
+
+Hoặc truyền trực tiếp:
+
+```bash
+cmake -S . -B build \
+  -DCMAKE_TOOLCHAIN_FILE=/duong/dan/toi/vcpkg/scripts/buildsystems/vcpkg.cmake \
+  -DUSE_CUDA=OFF
+cmake --build build --parallel
+```
+
+## CUDA (tùy chọn)
+
+Cần NVIDIA driver và CUDA Toolkit tương thích:
+
+```bash
+make build-cuda
+./build-cuda/DesktopCat
+```
+
+Nếu CMake không tự chọn đúng kiến trúc GPU, truyền kiến trúc phù hợp, ví dụ:
+
+```bash
+make build-cuda CMAKE_ARGS="-DCMAKE_CUDA_ARCHITECTURES=86"
+```
+
+## Docker
+
+Bản CPU:
+
+```bash
+xhost +SI:localuser:root
+docker compose up --build cat-mover
+xhost -SI:localuser:root
+```
+
+Bản CUDA cần NVIDIA Container Toolkit:
+
+```bash
+xhost +SI:localuser:root
+docker compose --profile cuda up --build cat-mover-cuda
+xhost -SI:localuser:root
+```
+
+Container dùng socket X11 của host. Trên Wayland thuần hoặc môi trường không có system tray/session bus, cửa sổ chính vẫn hoạt động nhưng tính năng tray có thể không khả dụng.
+
+Một số compositor Wayland không cho ứng dụng tự di chuyển top-level window. Nếu mèo đứng yên khi chạy native, dùng XWayland bằng lệnh `QT_QPA_PLATFORM=xcb make run`.
+
+Image Docker chạy bộ test offscreen ngay trong quá trình build.
+
+## Thao tác
+
+1. Chọn ngày giờ trong tương lai.
+2. Bật **Lặp lại hàng ngày** nếu cần.
+3. Nhấn **Thêm lịch hẹn**.
+4. Nhấp trái vào mèo để ẩn sớm.
+
+Khi system tray khả dụng, đóng cửa sổ chính chỉ ẩn ứng dụng; chọn **Thoát** trong menu tray để kết thúc hoàn toàn.

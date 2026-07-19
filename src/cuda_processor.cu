@@ -27,21 +27,35 @@ bool CudaProcessor::isAvailable() {
 }
 
 QImage CudaProcessor::processFrame(const QImage& input, int frameIndex) {
+    if (input.isNull()) return input;
+
     QImage img = input.convertToFormat(QImage::Format_RGBA8888).copy();
     int    w   = img.width();
     int    h   = img.height();
+    if (w <= 0 || h <= 0) return input;
+
     size_t sz  = (size_t)w * h * sizeof(uchar4);
 
     uchar4* d = nullptr;
-    if (cudaMalloc(&d, sz) != cudaSuccess) return input;
+    if (cudaMalloc(reinterpret_cast<void**>(&d), sz) != cudaSuccess) return input;
 
-    cudaMemcpy(d, img.bits(), sz, cudaMemcpyHostToDevice);
+    if (cudaMemcpy(d, img.constBits(), sz, cudaMemcpyHostToDevice) != cudaSuccess) {
+        cudaFree(d);
+        return input;
+    }
 
     dim3 block(16, 16);
     dim3 grid((w + 15) / 16, (h + 15) / 16);
     rainbowGlow<<<grid, block>>>(d, w, h, (float)frameIndex * 0.12f);
+    if (cudaGetLastError() != cudaSuccess) {
+        cudaFree(d);
+        return input;
+    }
 
-    cudaMemcpy(img.bits(), d, sz, cudaMemcpyDeviceToHost);
+    if (cudaMemcpy(img.bits(), d, sz, cudaMemcpyDeviceToHost) != cudaSuccess) {
+        cudaFree(d);
+        return input;
+    }
     cudaFree(d);
     return img;
 }

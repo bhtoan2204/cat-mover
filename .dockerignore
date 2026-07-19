@@ -1,0 +1,9 @@
+.git
+.gitignore
+build
+build-*
+cmake-build-*
+vcpkg
+.cache
+*.user
+*.swp

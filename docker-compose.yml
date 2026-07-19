@@ -3,8 +3,8 @@ x-x11: &x11
     - DISPLAY=${DISPLAY:-:0}
     - XDG_RUNTIME_DIR=/tmp/runtime-root
   volumes:
-    - /tmp/.X11-unix:/tmp/.X11-unix
-  network_mode: host
+    - /tmp/.X11-unix:/tmp/.X11-unix:ro
+    - cat-mover-config:/root/.config
 
 services:
   # ── CPU (default) ─────────────────────────────────────────────────────────
@@ -13,8 +13,8 @@ services:
     build:
       context: .
       args:
-        BUILD_IMAGE:   ubuntu:22.04
-        RUNTIME_IMAGE: ubuntu:22.04
+        BUILD_IMAGE:   docker.io/library/ubuntu:22.04
+        RUNTIME_IMAGE: docker.io/library/ubuntu:22.04
         USE_CUDA:      "OFF"
     image: cat-mover:cpu
 
@@ -24,8 +24,8 @@ services:
     build:
       context: .
       args:
-        BUILD_IMAGE:   nvidia/cuda:12.4.1-devel-ubuntu22.04
-        RUNTIME_IMAGE: nvidia/cuda:12.4.1-runtime-ubuntu22.04
+        BUILD_IMAGE:   docker.io/nvidia/cuda:12.4.1-devel-ubuntu22.04
+        RUNTIME_IMAGE: docker.io/nvidia/cuda:12.4.1-runtime-ubuntu22.04
         USE_CUDA:      "ON"
     image: cat-mover:cuda
     deploy:
@@ -37,3 +37,6 @@ services:
               capabilities: [gpu]
     profiles:
       - cuda
+
+volumes:
+  cat-mover-config:

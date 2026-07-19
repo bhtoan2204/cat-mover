@@ -1,22 +1,44 @@
 #include "scheduler_window.h"
 #include "cat_window.h"
 #include <QVBoxLayout>
-#include <QHBoxLayout>
 #include <QGroupBox>
 #include <QPushButton>
 #include <QCloseEvent>
+#include <QDebug>
 #include <QMessageBox>
+#include <QSettings>
 #include <algorithm>
+
+namespace {
+constexpr auto kAlarmSettingsKey = "alarms";
+constexpr auto kWindowGeometryKey = "window/geometry";
+constexpr int kMaximumStoredAlarms = 1000;
+}
 
 SchedulerWindow::SchedulerWindow(QWidget* parent)
     : QMainWindow(parent)
     , m_catWindow(new CatWindow(this))
 {
     setupUI();
+    loadAlarms();
+
+    QSettings settings;
+    const QByteArray geometry = settings.value(kWindowGeometryKey).toByteArray();
+    if (!geometry.isEmpty()) restoreGeometry(geometry);
 
     m_checkTimer = new QTimer(this);
     connect(m_checkTimer, &QTimer::timeout, this, &SchedulerWindow::checkAlarms);
     m_checkTimer->start(1000);
+}
+
+SchedulerWindow::~SchedulerWindow() {
+    saveAlarms();
+    QSettings settings;
+    settings.setValue(kWindowGeometryKey, saveGeometry());
+}
+
+void SchedulerWindow::setCloseToTrayEnabled(bool enabled) {
+    m_closeToTrayEnabled = enabled;
 }
 
 void SchedulerWindow::setupUI() {
@@ -76,20 +98,29 @@ void SchedulerWindow::setupUI() {
 }
 
 void SchedulerWindow::addAlarm() {
-    QDateTime when = m_dtEdit->dateTime();
-    if (when <= QDateTime::currentDateTime()) {
+    const QDateTime now = QDateTime::currentDateTime();
+    const QDateTime when = m_dtEdit->dateTime();
+    if (when <= now) {
+        m_dtEdit->setMinimumDateTime(now);
+        m_dtEdit->setDateTime(now.addSecs(60));
         QMessageBox::warning(this, "Lỗi", "Vui lòng chọn thời gian trong tương lai.");
         return;
     }
-    m_alarms.push_back({when, m_repeatCheck->isChecked(), false});
+    m_alarms.push_back({when, when.time(), m_repeatCheck->isChecked(), false});
+    sortAlarms();
+    saveAlarms();
     updateAlarmList();
     updateStatus();
+
+    m_dtEdit->setMinimumDateTime(now);
+    m_dtEdit->setDateTime(now.addSecs(60));
 }
 
 void SchedulerWindow::removeAlarm() {
     int row = m_alarmList->currentRow();
     if (row < 0 || row >= (int)m_alarms.size()) return;
     m_alarms.erase(m_alarms.begin() + row);
+    saveAlarms();
     updateAlarmList();
     updateStatus();
 }
@@ -97,16 +128,23 @@ void SchedulerWindow::removeAlarm() {
 void SchedulerWindow::checkAlarms() {
     QDateTime now = QDateTime::currentDateTime();
     bool dirty = false;
+    int dueCount = 0;
 
     for (auto& alarm : m_alarms) {
-        qint64 diff = alarm.dateTime.secsTo(now);
-        if (diff >= 0 && diff < 3) {
-            triggerCat();
+        if (!alarm.dateTime.isValid()) {
+            alarm.triggered = true;
             dirty = true;
-            if (alarm.repeatDaily)
-                alarm.dateTime = alarm.dateTime.addDays(1);
-            else
+            continue;
+        }
+
+        if (alarm.dateTime <= now) {
+            ++dueCount;
+            dirty = true;
+            if (alarm.repeatDaily) {
+                if (!advanceDailyAlarm(alarm, now)) alarm.triggered = true;
+            } else {
                 alarm.triggered = true;
+            }
         }
     }
 
@@ -116,9 +154,88 @@ void SchedulerWindow::checkAlarms() {
         m_alarms.end());
 
     if (dirty) {
+        sortAlarms();
+        saveAlarms();
         updateAlarmList();
         updateStatus();
     }
+
+    if (dueCount > 0) triggerCat(dueCount);
+}
+
+void SchedulerWindow::loadAlarms() {
+    QSettings settings;
+    const int storedCount = settings.beginReadArray(kAlarmSettingsKey);
+    const int count = std::clamp(storedCount, 0, kMaximumStoredAlarms);
+    bool invalidData = storedCount != count;
+    m_alarms.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        settings.setArrayIndex(i);
+        const QDateTime dateTime = settings.value("dateTime").toDateTime();
+        if (!dateTime.isValid()) {
+            invalidData = true;
+            continue;
+        }
+        QTime repeatTime = settings.value("repeatTime", dateTime.time()).toTime();
+        if (!repeatTime.isValid()) repeatTime = dateTime.time();
+        m_alarms.push_back({dateTime, repeatTime,
+                            settings.value("repeatDaily", false).toBool(), false});
+    }
+    settings.endArray();
+
+    sortAlarms();
+    if (invalidData) saveAlarms();
+    updateAlarmList();
+    updateStatus();
+}
+
+void SchedulerWindow::saveAlarms() const {
+    QSettings settings;
+    settings.beginWriteArray(kAlarmSettingsKey, static_cast<int>(m_alarms.size()));
+    for (int i = 0; i < static_cast<int>(m_alarms.size()); ++i) {
+        settings.setArrayIndex(i);
+        settings.setValue("dateTime", m_alarms[i].dateTime);
+        settings.setValue("repeatTime", m_alarms[i].repeatTime);
+        settings.setValue("repeatDaily", m_alarms[i].repeatDaily);
+    }
+    settings.endArray();
+    settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        qWarning() << "Không thể lưu lịch hẹn:" << settings.status();
+    }
+}
+
+void SchedulerWindow::sortAlarms() {
+    std::stable_sort(m_alarms.begin(), m_alarms.end(),
+                     [](const Alarm& lhs, const Alarm& rhs) {
+                         return lhs.dateTime < rhs.dateTime;
+                     });
+}
+
+bool SchedulerWindow::advanceDailyAlarm(Alarm& alarm, const QDateTime& now) {
+    QDate targetDate = alarm.dateTime.date();
+    const qint64 elapsedDays = targetDate.daysTo(now.date());
+    if (elapsedDays > 0) targetDate = targetDate.addDays(elapsedDays);
+
+    auto occurrenceOn = [&alarm](const QDate& date) {
+        QDateTime occurrence = alarm.dateTime;
+        occurrence.setDate(date);
+        occurrence.setTime(alarm.repeatTime);
+        return occurrence;
+    };
+
+    QDateTime next = occurrenceOn(targetDate);
+    if (!next.isValid()) next = alarm.dateTime.addDays(std::max<qint64>(1, elapsedDays));
+
+    if (next <= now) {
+        targetDate = targetDate.addDays(1);
+        next = occurrenceOn(targetDate);
+        if (!next.isValid()) next = alarm.dateTime.addDays(std::max<qint64>(1, elapsedDays + 1));
+    }
+
+    if (!next.isValid() || next <= now) return false;
+    alarm.dateTime = next;
+    return true;
 }
 
 void SchedulerWindow::updateAlarmList() {
@@ -141,12 +258,19 @@ void SchedulerWindow::updateStatus() {
         m_statusLabel->setText("Chưa có lịch hẹn nào.");
 }
 
-void SchedulerWindow::triggerCat() {
+void SchedulerWindow::triggerCat(int dueCount) {
     m_catWindow->showCat();
-    emit alarmTriggered("Mèo xuất hiện!");
+    const QString message = dueCount == 1
+        ? QStringLiteral("Mèo xuất hiện!")
+        : QStringLiteral("%1 lịch hẹn vừa đến giờ!").arg(dueCount);
+    emit alarmTriggered(message);
 }
 
 void SchedulerWindow::closeEvent(QCloseEvent* event) {
-    hide();
-    event->ignore();
+    if (m_closeToTrayEnabled) {
+        hide();
+        event->ignore();
+        return;
+    }
+    QMainWindow::closeEvent(event);
 }

@@ -1,9 +1,20 @@
 #include "cat_window.h"
 #include "cuda_processor.h"
 #include <QApplication>
-#include <QScreen>
+#include <QCursor>
+#include <QImageReader>
 #include <QMouseEvent>
+#include <QScreen>
 #include <QVBoxLayout>
+#include <algorithm>
+
+namespace {
+constexpr int kDisplayDurationMs = 10000;
+constexpr int kMoveIntervalMs = 16;
+constexpr int kScreenMargin = 24;
+constexpr int kMaximumWidth = 560;
+constexpr int kMaximumHeight = 260;
+}
 
 CatWindow::CatWindow(QWidget* parent)
     : QWidget(parent,
@@ -20,56 +31,112 @@ CatWindow::CatWindow(QWidget* parent)
     m_label->setAlignment(Qt::AlignCenter);
     layout->addWidget(m_label);
 
-    m_movie = new QMovie(":/nyan-cat.gif", {}, this);
+    m_movie = new QMovie(":/cat.gif", {}, this);
+    m_movie->setCacheMode(QMovie::CacheNone);
+    connect(m_movie, &QMovie::error, this, [this]() { useFallback(); });
+    m_movieValid = m_movie->isValid();
 
-    if (m_useCuda) {
+    QImageReader reader(":/cat.gif");
+    m_sourceSize = reader.size();
+
+    if (m_movieValid && m_useCuda) {
         connect(m_movie, &QMovie::frameChanged, this, &CatWindow::onFrameChanged);
-    } else {
+    } else if (m_movieValid) {
         m_label->setMovie(m_movie);
+    } else {
+        useFallback();
     }
 
     m_autoHideTimer = new QTimer(this);
     m_autoHideTimer->setSingleShot(true);
-    connect(m_autoHideTimer, &QTimer::timeout, this, [this]() {
-        m_movie->stop();
-        hide();
-    });
+    connect(m_autoHideTimer, &QTimer::timeout, this, &CatWindow::stopAndHide);
+
+    m_moveTimer = new QTimer(this);
+    m_moveTimer->setTimerType(Qt::PreciseTimer);
+    m_moveTimer->setInterval(kMoveIntervalMs);
+    connect(m_moveTimer, &QTimer::timeout, this, &CatWindow::updatePosition);
 }
 
 void CatWindow::showCat() {
-    m_movie->start();
+    QScreen* screen = QApplication::screenAt(QCursor::pos());
+    if (!screen) screen = QApplication::primaryScreen();
+    if (!screen) return;
 
-    QScreen* screen = QApplication::primaryScreen();
-    QRect sg = screen->availableGeometry();
+    const QRect available = screen->availableGeometry();
+    const QSize maximumSize(
+        std::max(1, std::min(kMaximumWidth, available.width() * 2 / 5)),
+        std::max(1, std::min(kMaximumHeight, available.height() / 3)));
+    QSize targetSize = m_sourceSize.scaled(maximumSize, Qt::KeepAspectRatio);
+    if (targetSize.isEmpty()) targetSize = QSize(400, 183).scaled(maximumSize, Qt::KeepAspectRatio);
 
-    // Try to get actual movie size; fall back to a safe default
-    QSize sz = m_movie->currentPixmap().size();
-    if (sz.isEmpty()) sz = QSize(400, 200);
-    resize(sz);
+    m_autoHideTimer->stop();
+    m_moveTimer->stop();
+    if (m_movieValid) {
+        m_movie->stop();
+        m_movie->setScaledSize(targetSize);
+    }
 
-    move(sg.right() - sz.width() - 24, sg.bottom() - sz.height() - 24);
+    m_label->setFixedSize(targetSize);
+    setFixedSize(targetSize);
+
+    const int y = available.y() + available.height() - height() - kScreenMargin;
+    m_startPosition = QPoint(
+        available.x() + available.width() - width() - kScreenMargin, y);
+    m_endPosition = QPoint(available.x() + kScreenMargin, y);
+    if (m_endPosition.x() > m_startPosition.x()) m_endPosition.setX(m_startPosition.x());
+
+    move(m_startPosition);
     show();
     raise();
 
-    m_autoHideTimer->start(10000);
+    if (m_movieValid) {
+        m_movie->start();
+    }
+
+    m_moveClock.restart();
+    m_moveTimer->start();
+    m_autoHideTimer->start(kDisplayDurationMs);
 }
 
 void CatWindow::onFrameChanged(int frameNumber) {
     QImage processed = CudaProcessor::processFrame(m_movie->currentImage(), frameNumber);
-    m_label->setPixmap(QPixmap::fromImage(processed));
+    if (!processed.isNull()) m_label->setPixmap(QPixmap::fromImage(processed));
+}
 
-    // Auto-fit window to first frame
-    if (frameNumber == 0 && !processed.isNull()) {
-        resize(processed.size());
-        QScreen* screen = QApplication::primaryScreen();
-        QRect sg = screen->availableGeometry();
-        move(sg.right() - width() - 24, sg.bottom() - height() - 24);
-    }
+void CatWindow::updatePosition() {
+    if (!m_moveClock.isValid()) return;
+
+    const qreal progress = std::clamp(
+        static_cast<qreal>(m_moveClock.elapsed()) / kDisplayDurationMs,
+        0.0,
+        1.0);
+    const int x = m_startPosition.x()
+        + static_cast<int>((m_endPosition.x() - m_startPosition.x()) * progress);
+    move(x, m_startPosition.y());
+}
+
+void CatWindow::stopAndHide() {
+    m_autoHideTimer->stop();
+    m_moveTimer->stop();
+    if (m_movieValid) m_movie->stop();
+    hide();
+}
+
+void CatWindow::useFallback() {
+    m_movieValid = false;
+    m_sourceSize = QSize(160, 160);
+    m_movie->stop();
+    m_label->setMovie(nullptr);
+    m_label->clear();
+    m_label->setText(QString::fromUtf8("🐱"));
+    m_label->setStyleSheet("QLabel { font-size: 96px; }");
 }
 
 void CatWindow::mousePressEvent(QMouseEvent* event) {
-    Q_UNUSED(event);
-    m_autoHideTimer->stop();
-    m_movie->stop();
-    hide();
+    if (event->button() == Qt::LeftButton) {
+        stopAndHide();
+        event->accept();
+        return;
+    }
+    QWidget::mousePressEvent(event);
 }
