@@ -1,4 +1,5 @@
 #pragma once
+#include <QByteArray>
 #include <QObject>
 #include <QString>
 
@@ -6,8 +7,9 @@
 class QSoundEffect;
 #endif
 
-// Plays the bundled meow. Uses QtMultimedia when available, otherwise an
-// external player (paplay/pw-play/aplay/afplay), otherwise the system beep.
+// Plays the bundled meow. Backends, in order:
+//   QtMultimedia (if built with it) -> Windows PlaySound (winmm, no extra DLLs)
+//   -> external player (paplay/pw-play/aplay/afplay) -> system beep.
 // Set CAT_MOVER_MUTE=1 to silence it (used by tests).
 class MeowPlayer : public QObject {
     Q_OBJECT
@@ -16,7 +18,8 @@ public:
     void play();
 
 private:
-    QString m_wavPath;  // extracted copy for external players
+    QString m_wavPath;      // extracted copy for external players
+    QByteArray m_wavData;   // in-memory copy for PlaySound (must outlive async playback)
 #ifdef HAVE_QT_MULTIMEDIA
     QSoundEffect* m_effect = nullptr;
 #endif
