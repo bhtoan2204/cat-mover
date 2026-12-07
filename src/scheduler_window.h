@@ -15,6 +15,9 @@
 
 class CatWindow;
 class QCloseEvent;
+class QDragEnterEvent;
+class QDropEvent;
+class QMovie;
 
 class SchedulerWindow : public QMainWindow {
     Q_OBJECT
@@ -24,11 +27,16 @@ public:
 
     void setCloseToTrayEnabled(bool enabled);
 
+    // Validates the image/GIF, copies it into the app data folder and selects it.
+    bool importMedia(const QString& sourcePath);
+
 signals:
     void alarmTriggered(const QString& message);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private slots:
     void addAlarm();
@@ -56,6 +64,7 @@ private:
     void updateAlarmList();
     void updateStatus();
     QString mediaLabel(const QString& mediaPath) const;
+    void updatePreview();
     void triggerCat(int dueCount, const QString& mediaPath, bool sound, const QString& label);
     QDateTime selectedDateTime() const;
     void refreshCountdown();
@@ -64,6 +73,8 @@ private:
     QCheckBox*     m_repeatCheck = nullptr;
     QCheckBox*     m_soundCheck  = nullptr;
     QLineEdit*     m_labelEdit   = nullptr;
+    QLabel*        m_preview     = nullptr;
+    QMovie*        m_previewMovie = nullptr;
     QTabWidget*    m_modeTabs    = nullptr;
     QTimeEdit*     m_durationEdit = nullptr;
     QLineEdit*     m_mediaEdit   = nullptr;

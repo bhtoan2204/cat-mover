@@ -3,7 +3,10 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
+#include <QLineEdit>
 #include <QMetaObject>
+#include <QStandardPaths>
+#include <QUrl>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTimeEdit>
@@ -38,6 +41,7 @@ private slots:
     void overdueDailyAlarmTriggersOnceAndMovesToFuture();
     void countdownAlarmIsStoredAsAbsoluteTimeWithSound();
     void meowResourceIsPresent();
+    void importedGifIsCopiedIntoAppData();
 
 private:
     QTemporaryDir m_settingsDirectory;
@@ -143,6 +147,29 @@ void SchedulerTests::meowResourceIsPresent() {
     QFile meow(":/meow.wav");
     QVERIFY(meow.open(QIODevice::ReadOnly));
     QVERIFY(meow.size() > 1000);
+}
+
+void SchedulerTests::importedGifIsCopiedIntoAppData() {
+    QStandardPaths::setTestModeEnabled(true);
+    const QString original = m_settingsDirectory.path() + "/my-cat.gif";
+    QVERIFY(QFile::copy(":/cat.gif", original));
+    QFile(original).setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+
+    SchedulerWindow window;
+    QVERIFY(window.importMedia(original));
+
+    QLineEdit* mediaEdit = nullptr;
+    for (auto* e : window.findChildren<QLineEdit*>()) if (e->placeholderText().startsWith("Mèo")) mediaEdit = e;
+    QVERIFY(mediaEdit);
+    const QString copy = mediaEdit->text();
+    QVERIFY(copy != original);
+    QVERIFY(copy.endsWith("_my-cat.gif"));
+    QVERIFY(QFile::exists(copy));
+    QVERIFY(QMovie(copy).isValid());
+
+    QVERIFY(QFile::remove(original));      // the alarm must survive deleting the source
+    QVERIFY(QFile::exists(copy));
+    QStandardPaths::setTestModeEnabled(false);
 }
 
 QTEST_MAIN(SchedulerTests)

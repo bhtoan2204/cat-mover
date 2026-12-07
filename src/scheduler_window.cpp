@@ -4,6 +4,14 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QCryptographicHash>
+#include <QImageReader>
+#include <QMimeData>
+#include <QMovie>
+#include <QRegularExpression>
+#include <QUrl>
 #include <QFrame>
 #include <QGraphicsDropShadowEffect>
 #include <QIcon>
@@ -166,6 +174,7 @@ void SchedulerWindow::setupUI() {
     setWindowIcon(QIcon(CatArt::icon(256)));
     setMinimumWidth(460);
     setStyleSheet(kStyleSheet);
+    setAcceptDrops(true);
 
     auto* central = new QWidget(this);
     central->setObjectName("root");
@@ -255,6 +264,14 @@ void SchedulerWindow::setupUI() {
     schedLayout->addWidget(m_soundCheck);
 
     auto* mediaLayout = new QHBoxLayout();
+    m_preview = new QLabel(schedGroup);
+    m_preview->setFixedSize(56, 56);
+    m_preview->setAlignment(Qt::AlignCenter);
+    m_preview->setStyleSheet("QLabel { background:#FFF8FB; border:1.5px dashed #FFB3D0; border-radius:12px; color:#C58AA5; }");
+    m_preview->setText("GIF");
+    m_preview->setToolTip("Kéo thả ảnh/GIF vào cửa sổ để thay mèo");
+    mediaLayout->addWidget(m_preview);
+    m_previewMovie = new QMovie(this);
     m_mediaEdit = new QLineEdit(schedGroup);
     m_mediaEdit->setReadOnly(true);
     m_mediaEdit->setPlaceholderText("Mèo khổng lồ mặc định");
@@ -307,6 +324,7 @@ void SchedulerWindow::setupUI() {
         connect(autoStart, &QCheckBox::toggled, this, [](bool on) { setAutostart(on); });
         mainLayout->addWidget(autoStart);
     }
+    updatePreview();
 }
 
 void SchedulerWindow::addAlarm() {
@@ -367,11 +385,85 @@ void SchedulerWindow::chooseMedia() {
         "Chọn ảnh hoặc GIF",
         QString(),
         "Ảnh và GIF (*.gif *.png *.jpg *.jpeg *.bmp *.webp);;Tất cả file (*)");
-    if (!path.isEmpty()) m_mediaEdit->setText(path);
+    if (!path.isEmpty()) importMedia(path);
 }
 
 void SchedulerWindow::clearMedia() {
     m_mediaEdit->clear();
+    updatePreview();
+}
+
+bool SchedulerWindow::importMedia(const QString& sourcePath) {
+    constexpr qint64 kMaxMediaBytes = 50LL * 1024 * 1024;
+    const QFileInfo info(sourcePath);
+    if (!info.isFile() || !QImageReader(sourcePath).canRead()) {
+        QMessageBox::warning(this, "Lỗi", "File này không phải ảnh hoặc GIF hợp lệ.");
+        return false;
+    }
+    if (info.size() > kMaxMediaBytes) {
+        QMessageBox::warning(this, "Lỗi", "File quá lớn (tối đa 50 MB).");
+        return false;
+    }
+
+    QFile source(sourcePath);
+    if (!source.open(QIODevice::ReadOnly)) {
+        QMessageBox::warning(this, "Lỗi", "Không đọc được file đã chọn.");
+        return false;
+    }
+    const QByteArray data = source.readAll();
+    const QString hash = QString::fromLatin1(
+        QCryptographicHash::hash(data, QCryptographicHash::Sha1).toHex().left(8));
+
+    // Keep our own copy so the alarm still works if the original is moved or deleted.
+    const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/media";
+    QDir().mkpath(dirPath);
+    const QString target = dirPath + "/" + hash + "_" + info.fileName();
+    if (!QFileInfo::exists(target)) {
+        QFile out(target);
+        if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size()) {
+            QMessageBox::warning(this, "Lỗi", "Không lưu được bản sao của file.");
+            return false;
+        }
+    }
+    m_mediaEdit->setText(target);
+    updatePreview();
+    return true;
+}
+
+void SchedulerWindow::updatePreview() {
+    m_previewMovie->stop();
+    m_preview->setMovie(nullptr);
+    m_preview->clear();
+    const QString path = m_mediaEdit->text().trimmed();
+    if (path.isEmpty() || !QFileInfo::exists(path)) {
+        m_preview->setPixmap(CatArt::icon(52));
+        return;
+    }
+    const QSize size = QImageReader(path).size().scaled(52, 52, Qt::KeepAspectRatio);
+    if (path.endsWith(".gif", Qt::CaseInsensitive)) {
+        m_previewMovie->setFileName(path);
+        if (m_previewMovie->isValid()) {
+            if (size.isValid()) m_previewMovie->setScaledSize(size);
+            m_preview->setMovie(m_previewMovie);
+            m_previewMovie->start();
+            return;
+        }
+    }
+    QPixmap pix(path);
+    if (!pix.isNull()) m_preview->setPixmap(pix.scaled(52, 52, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+}
+
+void SchedulerWindow::dragEnterEvent(QDragEnterEvent* event) {
+    if (event->mimeData()->hasUrls()) event->acceptProposedAction();
+}
+
+void SchedulerWindow::dropEvent(QDropEvent* event) {
+    for (const QUrl& url : event->mimeData()->urls()) {
+        if (url.isLocalFile() && importMedia(url.toLocalFile())) {
+            event->acceptProposedAction();
+            return;
+        }
+    }
 }
 
 void SchedulerWindow::checkAlarms() {
@@ -539,7 +631,9 @@ void SchedulerWindow::updateStatus() {
 QString SchedulerWindow::mediaLabel(const QString& mediaPath) const {
     if (mediaPath.trimmed().isEmpty()) return QStringLiteral("GIF mặc định");
     const QFileInfo info(mediaPath);
-    return info.fileName().isEmpty() ? mediaPath : info.fileName();
+    static const QRegularExpression hashPrefix("^[0-9a-f]{8}_");
+    const QString name = QString(info.fileName()).remove(hashPrefix);
+    return name.isEmpty() ? mediaPath : name;
 }
 
 void SchedulerWindow::triggerCat(int dueCount, const QString& mediaPath, bool sound, const QString& label) {
