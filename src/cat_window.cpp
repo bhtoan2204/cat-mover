@@ -98,7 +98,15 @@ void CatWindow::showCat(const QString& mediaPath, bool playSound, const QString&
     m_label = label.trimmed();
     m_sound = playSound;
     // No custom media: play the bundled real-cat GIF.
-    if (!loadCustomMedia(m_mediaPath)) loadCustomMedia(QStringLiteral(":/cats/drink.gif"));
+    if (!loadCustomMedia(m_mediaPath)) {
+        static const QStringList bundled = {QStringLiteral(":/cats/drink.gif"),
+                                            QStringLiteral(":/cats/yawn.gif"),
+                                            QStringLiteral(":/cats/groom.gif")};
+        int next = QRandomGenerator::global()->bounded(int(bundled.size()));
+        if (next == m_bundledIndex) next = (next + 1) % bundled.size();   // different cat each time
+        m_bundledIndex = next;
+        loadCustomMedia(bundled[next]);
+    }
 
     QScreen* screen = QApplication::screenAt(QCursor::pos());
     if (!screen) screen = QApplication::primaryScreen();
@@ -244,7 +252,7 @@ void CatWindow::paintEvent(QPaintEvent*) {
     drawBackdrop(p, t);
     {
         const double s = 0.75 + 0.25 * easeOutBack(t / kIntroSeconds) + 0.02 * meowPulse;
-        const double aw = W * 0.8, ah = H * 0.68;
+        const double aw = W * 0.8, ah = H * 0.58;
         drawCustomCat(p, QRectF(W / 2 - aw * s / 2, H * 0.04 + ah * (1 - s) / 2, aw * s, ah * s));
     }
     drawBubbles(p, t, intro);

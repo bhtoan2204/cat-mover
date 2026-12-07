@@ -5,6 +5,8 @@
         <file alias="meow.wav">meow.wav</file>
         <file alias="cats/cat1.jpg">cats/cat1.jpg</file>
         <file alias="cats/drink.gif">cats/drink.gif</file>
+        <file alias="cats/yawn.gif">cats/yawn.gif</file>
+        <file alias="cats/groom.gif">cats/groom.gif</file>
         <file alias="arrow-down.png">arrow-down.png</file>
     </qresource>
 </RCC>

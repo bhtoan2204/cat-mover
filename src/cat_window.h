@@ -46,6 +46,7 @@ private:
     QMovie* m_movie = nullptr;
     QPixmap m_customPixmap;
     bool m_hasCustom = false;
+    int m_bundledIndex = -1;
 
     QString m_mediaPath;
     QString m_label;
