@@ -8,6 +8,8 @@
 #include <QTimer>
 #include <QTime>
 #include <QCheckBox>
+#include <QTabWidget>
+#include <QTimeEdit>
 #include <QString>
 #include <vector>
 
@@ -42,6 +44,7 @@ private:
         QString mediaPath;
         bool repeatDaily = false;
         bool triggered   = false;
+        bool sound       = true;
     };
 
     void setupUI();
@@ -52,10 +55,15 @@ private:
     void updateAlarmList();
     void updateStatus();
     QString mediaLabel(const QString& mediaPath) const;
-    void triggerCat(int dueCount, const QString& mediaPath);
+    void triggerCat(int dueCount, const QString& mediaPath, bool sound);
+    QDateTime selectedDateTime() const;
+    void refreshCountdown();
 
     QDateTimeEdit* m_dtEdit      = nullptr;
     QCheckBox*     m_repeatCheck = nullptr;
+    QCheckBox*     m_soundCheck  = nullptr;
+    QTabWidget*    m_modeTabs    = nullptr;
+    QTimeEdit*     m_durationEdit = nullptr;
     QLineEdit*     m_mediaEdit   = nullptr;
     QListWidget*   m_alarmList   = nullptr;
     QLabel*        m_statusLabel = nullptr;

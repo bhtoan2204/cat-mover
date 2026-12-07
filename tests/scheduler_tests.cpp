@@ -4,6 +4,9 @@
 #include <QDateTime>
 #include <QFile>
 #include <QMetaObject>
+#include <QPushButton>
+#include <QTabWidget>
+#include <QTimeEdit>
 #include <QMovie>
 #include <QSettings>
 #include <QSignalSpy>
@@ -33,6 +36,8 @@ private slots:
     void overdueOneShotTriggersAndIsRemoved();
     void overdueOneShotUsesConfiguredMediaName();
     void overdueDailyAlarmTriggersOnceAndMovesToFuture();
+    void countdownAlarmIsStoredAsAbsoluteTimeWithSound();
+    void meowResourceIsPresent();
 
 private:
     QTemporaryDir m_settingsDirectory;
@@ -106,6 +111,38 @@ void SchedulerTests::overdueDailyAlarmTriggersOnceAndMovesToFuture() {
     QVERIFY(nextOccurrence > QDateTime::currentDateTime());
     QVERIFY(nextOccurrence <= beforeCheck.addDays(1));
     QVERIFY(repeatDaily);
+}
+
+void SchedulerTests::countdownAlarmIsStoredAsAbsoluteTimeWithSound() {
+    const QDateTime before = QDateTime::currentDateTime();
+    {
+        SchedulerWindow window;
+        auto* tabs = window.findChild<QTabWidget*>();
+        auto* duration = window.findChild<QTimeEdit*>();
+        QVERIFY(tabs && duration);
+        tabs->setCurrentIndex(1);
+        duration->setTime(QTime(0, 10, 0));
+        const auto buttons = window.findChildren<QPushButton*>();
+        QPushButton* add = nullptr;
+        for (auto* b : buttons) if (b->text().contains("Thêm")) add = b;
+        QVERIFY(add);
+        add->click();
+    }
+    QSettings settings;
+    QCOMPARE(settings.beginReadArray("alarms"), 1);
+    settings.setArrayIndex(0);
+    const QDateTime when = settings.value("dateTime").toDateTime();
+    QVERIFY(when >= before.addSecs(600));
+    QVERIFY(when <= QDateTime::currentDateTime().addSecs(601));
+    QVERIFY(!settings.value("repeatDaily").toBool());
+    QVERIFY(settings.value("sound").toBool());
+    settings.endArray();
+}
+
+void SchedulerTests::meowResourceIsPresent() {
+    QFile meow(":/meow.wav");
+    QVERIFY(meow.open(QIODevice::ReadOnly));
+    QVERIFY(meow.size() > 1000);
 }
 
 QTEST_MAIN(SchedulerTests)

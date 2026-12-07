@@ -59,14 +59,45 @@ void SchedulerWindow::setupUI() {
     auto* schedGroup  = new QGroupBox("Hẹn giờ mới", central);
     auto* schedLayout = new QVBoxLayout(schedGroup);
 
-    m_dtEdit = new QDateTimeEdit(QDateTime::currentDateTime().addSecs(60), schedGroup);
+    m_modeTabs = new QTabWidget(schedGroup);
+
+    auto* fixedPage = new QWidget(m_modeTabs);
+    auto* fixedLayout = new QVBoxLayout(fixedPage);
+    m_dtEdit = new QDateTimeEdit(QDateTime::currentDateTime().addSecs(60), fixedPage);
     m_dtEdit->setDisplayFormat("dd/MM/yyyy  HH:mm:ss");
     m_dtEdit->setCalendarPopup(true);
     m_dtEdit->setMinimumDateTime(QDateTime::currentDateTime());
-    schedLayout->addWidget(m_dtEdit);
+    fixedLayout->addWidget(m_dtEdit);
+    m_modeTabs->addTab(fixedPage, "⏰ Giờ cố định");
+
+    auto* countdownPage = new QWidget(m_modeTabs);
+    auto* countdownLayout = new QVBoxLayout(countdownPage);
+    m_durationEdit = new QTimeEdit(QTime(0, 5, 0), countdownPage);
+    m_durationEdit->setDisplayFormat("HH 'giờ' mm 'phút' ss 'giây'");
+    countdownLayout->addWidget(m_durationEdit);
+    auto* presetLayout = new QHBoxLayout();
+    for (int minutes : {1, 5, 10, 25}) {
+        auto* preset = new QPushButton(QString("%1 phút").arg(minutes), countdownPage);
+        connect(preset, &QPushButton::clicked, this, [this, minutes]() {
+            m_durationEdit->setTime(QTime(minutes / 60, minutes % 60, 0));
+        });
+        presetLayout->addWidget(preset);
+    }
+    countdownLayout->addLayout(presetLayout);
+    m_modeTabs->addTab(countdownPage, "⏳ Đếm ngược");
+    schedLayout->addWidget(m_modeTabs);
 
     m_repeatCheck = new QCheckBox("Lặp lại hàng ngày", schedGroup);
     schedLayout->addWidget(m_repeatCheck);
+    connect(m_modeTabs, &QTabWidget::currentChanged, this, [this](int index) {
+        // Repeating only makes sense for a fixed time of day.
+        m_repeatCheck->setEnabled(index == 0);
+        if (index != 0) m_repeatCheck->setChecked(false);
+    });
+
+    m_soundCheck = new QCheckBox("🐱 Mèo kêu khi đến giờ", schedGroup);
+    m_soundCheck->setChecked(true);
+    schedLayout->addWidget(m_soundCheck);
 
     auto* mediaLayout = new QHBoxLayout();
     m_mediaEdit = new QLineEdit(schedGroup);
@@ -117,7 +148,12 @@ void SchedulerWindow::setupUI() {
 
 void SchedulerWindow::addAlarm() {
     const QDateTime now = QDateTime::currentDateTime();
-    const QDateTime when = m_dtEdit->dateTime();
+    const bool countdown = m_modeTabs->currentIndex() == 1;
+    if (countdown && QTime(0, 0).secsTo(m_durationEdit->time()) <= 0) {
+        QMessageBox::warning(this, "Lỗi", "Vui lòng đặt thời gian đếm ngược lớn hơn 0.");
+        return;
+    }
+    const QDateTime when = selectedDateTime();
     if (when <= now) {
         m_dtEdit->setMinimumDateTime(now);
         m_dtEdit->setDateTime(now.addSecs(60));
@@ -131,7 +167,9 @@ void SchedulerWindow::addAlarm() {
         return;
     }
 
-    m_alarms.push_back({when, when.time(), mediaPath, m_repeatCheck->isChecked(), false});
+    m_alarms.push_back({when, when.time(), mediaPath,
+                        m_repeatCheck->isChecked() && !countdown, false,
+                        m_soundCheck->isChecked()});
     sortAlarms();
     saveAlarms();
     updateAlarmList();
@@ -140,6 +178,14 @@ void SchedulerWindow::addAlarm() {
     m_dtEdit->setMinimumDateTime(now);
     m_dtEdit->setDateTime(now.addSecs(60));
     clearMedia();
+}
+
+QDateTime SchedulerWindow::selectedDateTime() const {
+    if (m_modeTabs->currentIndex() == 1) {
+        const int seconds = QTime(0, 0).secsTo(m_durationEdit->time());
+        return QDateTime::currentDateTime().addSecs(seconds);
+    }
+    return m_dtEdit->dateTime();
 }
 
 void SchedulerWindow::removeAlarm() {
@@ -169,6 +215,7 @@ void SchedulerWindow::checkAlarms() {
     bool dirty = false;
     int dueCount = 0;
     QString dueMediaPath;
+    bool dueSound = false;
 
     for (auto& alarm : m_alarms) {
         if (!alarm.dateTime.isValid()) {
@@ -180,6 +227,7 @@ void SchedulerWindow::checkAlarms() {
         if (alarm.dateTime <= now) {
             ++dueCount;
             if (dueMediaPath.isEmpty()) dueMediaPath = alarm.mediaPath;
+            dueSound = dueSound || alarm.sound;
             dirty = true;
             if (alarm.repeatDaily) {
                 if (!advanceDailyAlarm(alarm, now)) alarm.triggered = true;
@@ -201,7 +249,8 @@ void SchedulerWindow::checkAlarms() {
         updateStatus();
     }
 
-    if (dueCount > 0) triggerCat(dueCount, dueMediaPath);
+    if (dueCount > 0) triggerCat(dueCount, dueMediaPath, dueSound);
+    refreshCountdown();
 }
 
 void SchedulerWindow::loadAlarms() {
@@ -221,7 +270,8 @@ void SchedulerWindow::loadAlarms() {
         if (!repeatTime.isValid()) repeatTime = dateTime.time();
         m_alarms.push_back({dateTime, repeatTime,
                             settings.value("mediaPath").toString(),
-                            settings.value("repeatDaily", false).toBool(), false});
+                            settings.value("repeatDaily", false).toBool(), false,
+                            settings.value("sound", true).toBool()});
     }
     settings.endArray();
 
@@ -240,6 +290,7 @@ void SchedulerWindow::saveAlarms() const {
         settings.setValue("repeatTime", m_alarms[i].repeatTime);
         settings.setValue("mediaPath", m_alarms[i].mediaPath);
         settings.setValue("repeatDaily", m_alarms[i].repeatDaily);
+        settings.setValue("sound", m_alarms[i].sound);
     }
     settings.endArray();
     settings.sync();
@@ -287,8 +338,13 @@ void SchedulerWindow::updateAlarmList() {
         QString text = alarm.dateTime.toString("dd/MM/yyyy  HH:mm:ss");
         if (alarm.repeatDaily) text += "  (hàng ngày)";
         text += "  •  " + mediaLabel(alarm.mediaPath);
+        if (!alarm.sound) text += "  🔇";
         m_alarmList->addItem(text);
     }
+}
+
+void SchedulerWindow::refreshCountdown() {
+    if (!m_alarms.empty()) updateStatus();
 }
 
 void SchedulerWindow::updateStatus() {
@@ -297,7 +353,15 @@ void SchedulerWindow::updateStatus() {
         if (!next.isValid() || a.dateTime < next) next = a.dateTime;
     }
     if (next.isValid())
-        m_statusLabel->setText("Lịch tiếp theo: " + next.toString("dd/MM/yyyy  HH:mm:ss"));
+    {
+        const qint64 secs = std::max<qint64>(0, QDateTime::currentDateTime().secsTo(next));
+        const QString remaining = QString("%1:%2:%3")
+            .arg(secs / 3600, 2, 10, QChar('0'))
+            .arg(secs / 60 % 60, 2, 10, QChar('0'))
+            .arg(secs % 60, 2, 10, QChar('0'));
+        m_statusLabel->setText("Lịch tiếp theo: " + next.toString("dd/MM/yyyy  HH:mm:ss")
+                               + "  (còn " + remaining + ")");
+    }
     else
         m_statusLabel->setText("Chưa có lịch hẹn nào.");
 }
@@ -308,8 +372,8 @@ QString SchedulerWindow::mediaLabel(const QString& mediaPath) const {
     return info.fileName().isEmpty() ? mediaPath : info.fileName();
 }
 
-void SchedulerWindow::triggerCat(int dueCount, const QString& mediaPath) {
-    m_catWindow->showCat(mediaPath);
+void SchedulerWindow::triggerCat(int dueCount, const QString& mediaPath, bool sound) {
+    m_catWindow->showCat(mediaPath, sound);
     const QString message = dueCount == 1
         ? QStringLiteral("Đến giờ: %1").arg(mediaLabel(mediaPath))
         : QStringLiteral("%1 lịch hẹn vừa đến giờ!").arg(dueCount);

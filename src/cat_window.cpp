@@ -1,5 +1,6 @@
 #include "cat_window.h"
 #include "cuda_processor.h"
+#include "meow_player.h"
 #include <QApplication>
 #include <QCursor>
 #include <QFileInfo>
@@ -12,6 +13,7 @@
 namespace {
 constexpr int kDisplayDurationMs = 10000;
 constexpr int kMoveIntervalMs = 16;
+constexpr int kMeowIntervalMs = 2500;
 constexpr int kScreenMargin = 24;
 constexpr int kMaximumWidth = 560;
 constexpr int kMaximumHeight = 260;
@@ -46,13 +48,17 @@ CatWindow::CatWindow(QWidget* parent)
     m_autoHideTimer->setSingleShot(true);
     connect(m_autoHideTimer, &QTimer::timeout, this, &CatWindow::stopAndHide);
 
+    m_meow = new MeowPlayer(this);
+    m_meowTimer = new QTimer(this);
+    connect(m_meowTimer, &QTimer::timeout, m_meow, &MeowPlayer::play);
+
     m_moveTimer = new QTimer(this);
     m_moveTimer->setTimerType(Qt::PreciseTimer);
     m_moveTimer->setInterval(kMoveIntervalMs);
     connect(m_moveTimer, &QTimer::timeout, this, &CatWindow::updatePosition);
 }
 
-void CatWindow::showCat(const QString& mediaPath) {
+void CatWindow::showCat(const QString& mediaPath, bool playSound) {
     loadMedia(mediaPath);
 
     QScreen* screen = QApplication::screenAt(QCursor::pos());
@@ -97,6 +103,12 @@ void CatWindow::showCat(const QString& mediaPath) {
     m_moveClock.restart();
     m_moveTimer->start();
     m_autoHideTimer->start(kDisplayDurationMs);
+
+    m_meowTimer->stop();
+    if (playSound) {
+        m_meow->play();
+        m_meowTimer->start(kMeowIntervalMs);
+    }
 }
 
 void CatWindow::onFrameChanged(int frameNumber) {
@@ -119,6 +131,7 @@ void CatWindow::updatePosition() {
 
 void CatWindow::stopAndHide() {
     m_autoHideTimer->stop();
+    m_meowTimer->stop();
     m_moveTimer->stop();
     if (m_movieValid) m_movie->stop();
     hide();

@@ -2,5 +2,6 @@
 <RCC version="1.0">
     <qresource prefix="/">
         <file alias="cat.gif">../nyan-cat.gif</file>
+        <file alias="meow.wav">meow.wav</file>
     </qresource>
 </RCC>

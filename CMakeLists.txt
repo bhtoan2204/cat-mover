@@ -24,6 +24,8 @@ if(NOT Qt6_FOUND)
     )
 endif()
 
+find_package(Qt6 QUIET COMPONENTS Multimedia)
+
 option(USE_CUDA "Enable CUDA GPU frame effects" OFF)
 
 set(SOURCES
@@ -31,6 +33,7 @@ set(SOURCES
     src/scheduler_window.cpp
     src/cat_window.cpp
     src/tray_manager.cpp
+    src/meow_player.cpp
     resources/app.qrc
 )
 
@@ -47,6 +50,13 @@ endif()
 add_executable(DesktopCat ${SOURCES})
 target_include_directories(DesktopCat PRIVATE src)
 target_link_libraries(DesktopCat PRIVATE Qt6::Widgets)
+if(Qt6Multimedia_FOUND)
+    target_compile_definitions(DesktopCat PRIVATE HAVE_QT_MULTIMEDIA)
+    target_link_libraries(DesktopCat PRIVATE Qt6::Multimedia)
+    message(STATUS "Meow sound: QtMultimedia")
+else()
+    message(STATUS "Meow sound: external player fallback (install qt6-multimedia-dev for built-in audio)")
+endif()
 
 if(USE_CUDA)
     target_compile_definitions(DesktopCat PRIVATE USE_CUDA)
@@ -77,11 +87,16 @@ if(BUILD_TESTING)
         tests/scheduler_tests.cpp
         src/scheduler_window.cpp
         src/cat_window.cpp
+        src/meow_player.cpp
         src/cuda_processor_cpu.cpp
         resources/app.qrc
     )
     target_include_directories(DesktopCatTests PRIVATE src)
     target_link_libraries(DesktopCatTests PRIVATE Qt6::Widgets Qt6::Test)
+    if(Qt6Multimedia_FOUND)
+        target_compile_definitions(DesktopCatTests PRIVATE HAVE_QT_MULTIMEDIA)
+        target_link_libraries(DesktopCatTests PRIVATE Qt6::Multimedia)
+    endif()
 
     if(MSVC)
         target_compile_options(DesktopCatTests PRIVATE /W4)
@@ -90,5 +105,5 @@ if(BUILD_TESTING)
     endif()
 
     add_test(NAME scheduler_tests COMMAND DesktopCatTests)
-    set_tests_properties(scheduler_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    set_tests_properties(scheduler_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;CAT_MOVER_MUTE=1")
 endif()

@@ -9,11 +9,13 @@
 #include <QString>
 #include <QTimer>
 
+class MeowPlayer;
+
 class CatWindow : public QWidget {
     Q_OBJECT
 public:
     explicit CatWindow(QWidget* parent = nullptr);
-    void showCat(const QString& mediaPath = QString());
+    void showCat(const QString& mediaPath = QString(), bool playSound = true);
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;
@@ -31,6 +33,8 @@ private:
     QMovie* m_movie          = nullptr;
     QTimer* m_autoHideTimer  = nullptr;
     QTimer* m_moveTimer      = nullptr;
+    QTimer* m_meowTimer      = nullptr;
+    MeowPlayer* m_meow       = nullptr;
     QElapsedTimer m_moveClock;
     QSize   m_sourceSize;
     QPoint  m_startPosition;
