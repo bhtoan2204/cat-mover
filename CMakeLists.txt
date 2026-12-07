@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(DesktopCat VERSION 1.1.0 LANGUAGES CXX)
+project(DesktopCat VERSION 1.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -91,7 +91,9 @@ if(WIN32)
     # Bundle Qt DLLs/plugins next to the exe (windeployqt) so the installer is self-contained.
     qt_generate_deploy_app_script(TARGET DesktopCat OUTPUT_SCRIPT DEPLOY_SCRIPT
         NO_UNSUPPORTED_PLATFORM_ERROR NO_TRANSLATIONS
-        DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-system-d3d-compiler)
+        DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler
+            --skip-plugin-types generic,networkinformation,tls,iconengines
+            --exclude-plugins qsvg,qico)
     install(SCRIPT ${DEPLOY_SCRIPT})
 elseif(NOT APPLE)
     install(FILES packaging/cat-mover.desktop DESTINATION share/applications)
