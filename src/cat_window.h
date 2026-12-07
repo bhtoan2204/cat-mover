@@ -1,6 +1,5 @@
 #pragma once
 #include <QElapsedTimer>
-#include <QList>
 #include <QMovie>
 #include <QPixmap>
 #include <QString>
@@ -10,7 +9,7 @@
 class MeowPlayer;
 class QPushButton;
 
-// Full-screen overlay: a real cat photo zooms in to fill the screen, meows, and a
+// Full-screen overlay: a real cat GIF plays over a blurred copy of itself, meows, and a
 // "take a 5 minute break, drink some water" sign slides up until dismissed.
 class CatWindow : public QWidget {
     Q_OBJECT
@@ -46,8 +45,6 @@ private:
 
     QMovie* m_movie = nullptr;
     QPixmap m_customPixmap;
-    QList<QPixmap> m_photos;
-    int m_photoIndex = -1;
     bool m_hasCustom = false;
 
     QString m_mediaPath;

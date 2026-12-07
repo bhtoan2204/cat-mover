@@ -22,7 +22,6 @@ constexpr double kMeowEvery = 2.4;
 constexpr double kMeowLength = 1.1;
 constexpr int kAutoHideMs = 5 * 60 * 1000;
 constexpr int kSnoozeMinutes = 5;
-constexpr int kPhotoCount = 5;
 
 double easeOutCubic(double x) { x = std::clamp(x, 0.0, 1.0); return 1 - std::pow(1 - x, 3); }
 double easeOutBack(double x) {
@@ -42,13 +41,10 @@ CatWindow::CatWindow(QWidget* parent)
     setFocusPolicy(Qt::StrongFocus);
 
     m_meow = new MeowPlayer(this);
-    for (int i = 1; i <= kPhotoCount; ++i) {
-        QPixmap px(QString(":/cats/cat%1.jpg").arg(i));
-        if (!px.isNull()) m_photos.append(px);
-    }
 
     m_movie = new QMovie(this);
     m_movie->setCacheMode(QMovie::CacheAll);
+    connect(m_movie, &QMovie::finished, m_movie, &QMovie::start);   // loop forever
     connect(m_movie, &QMovie::frameChanged, this, [this]() { m_customPixmap = m_movie->currentPixmap(); });
 
     m_doneButton = new QPushButton(QString::fromUtf8("✓  Mình uống nước rồi!"), this);
@@ -101,7 +97,8 @@ void CatWindow::showCat(const QString& mediaPath, bool playSound, const QString&
     m_mediaPath = mediaPath.trimmed();
     m_label = label.trimmed();
     m_sound = playSound;
-    loadCustomMedia(m_mediaPath);
+    // No custom media: play the bundled real-cat GIF.
+    if (!loadCustomMedia(m_mediaPath)) loadCustomMedia(QStringLiteral(":/cats/drink.gif"));
 
     QScreen* screen = QApplication::screenAt(QCursor::pos());
     if (!screen) screen = QApplication::primaryScreen();
@@ -111,13 +108,6 @@ void CatWindow::showCat(const QString& mediaPath, bool playSound, const QString&
     m_doneButton->hide();
     m_snoozeButton->hide();
     layoutButtons();
-
-    // pick a different cat each time
-    if (!m_photos.isEmpty()) {
-        int next = QRandomGenerator::global()->bounded(int(m_photos.size()));
-        if (next == m_photoIndex) next = (next + 1) % m_photos.size();
-        m_photoIndex = next;
-    }
 
     m_lastMeowAt = -10.0;
     m_nextMeowAt = kFirstMeowAt;
@@ -177,8 +167,19 @@ void CatWindow::tick() {
 }
 
 void CatWindow::drawBackdrop(QPainter& p, double t) {
-    // Only visible behind custom GIFs/images: a cool aqua wash.
     const double a = std::clamp(t / 0.8, 0.0, 1.0);
+    if (!m_customPixmap.isNull()) {
+        // cheap blur: shrink the frame, then stretch it over the whole screen
+        const QPixmap tiny = m_customPixmap.scaledToWidth(20, Qt::SmoothTransformation);
+        const double scale = std::max(double(width()) / tiny.width(), double(height()) / tiny.height());
+        const QSizeF sz(tiny.width() * scale, tiny.height() * scale);
+        p.setOpacity(a);
+        p.drawPixmap(QRectF((width() - sz.width()) / 2, (height() - sz.height()) / 2, sz.width(), sz.height()),
+                     tiny, QRectF(tiny.rect()));
+        p.setOpacity(1.0);
+        p.fillRect(rect(), QColor(20, 90, 150, int(70 * a)));   // cool water tint
+        return;
+    }
     QLinearGradient g(0, 0, width(), height());
     g.setColorAt(0, QColor(143, 216, 255, int(235 * a)));
     g.setColorAt(1, QColor(201, 182, 255, int(235 * a)));
@@ -206,7 +207,19 @@ void CatWindow::drawCustomCat(QPainter& p, const QRectF& area) {
     if (m_customPixmap.isNull()) return;
     const QSizeF s = QSizeF(m_customPixmap.size()).scaled(area.size(), Qt::KeepAspectRatio);
     const QRectF r(area.center().x() - s.width() / 2, area.center().y() - s.height() / 2, s.width(), s.height());
+    p.save();
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0, 30, 60, 90));
+    p.drawRoundedRect(r.translated(0, 10), 30, 30);
+    QPainterPath clip;
+    clip.addRoundedRect(r, 30, 30);
+    p.setClipPath(clip);
     p.drawPixmap(r, m_customPixmap, QRectF(m_customPixmap.rect()));
+    p.setClipping(false);
+    p.setPen(QPen(Qt::white, 6));
+    p.setBrush(Qt::NoBrush);
+    p.drawRoundedRect(r, 30, 30);
+    p.restore();
 }
 
 void CatWindow::paintEvent(QPaintEvent*) {
@@ -228,28 +241,11 @@ void CatWindow::paintEvent(QPaintEvent*) {
     const QString subtitle = m_label.isEmpty()
         ? QString::fromUtf8("Uống một ngụm nước nhé!") : m_label;
 
-    const bool usePhoto = !m_hasCustom && m_photoIndex >= 0 && m_photoIndex < m_photos.size();
-    if (usePhoto) {
-        // Real cat photo, "cover" fitted so the cat floods the whole screen.
-        const QPixmap& photo = m_photos[m_photoIndex];
-        const double zoom = (1.35 - 0.30 * intro) + 0.015 * t + 0.03 * meowPulse;
-        const double scale = std::max(W / photo.width(), H / photo.height()) * zoom;
-        const double w = photo.width() * scale, h = photo.height() * scale;
-        p.setOpacity(intro);
-        p.drawPixmap(QRectF((W - w) / 2, (H - h) * 0.45, w, h), photo, QRectF(photo.rect()));
-        p.setOpacity(1.0);
-
-        // darken the bottom so the sign and buttons stay readable
-        QLinearGradient shade(0, H * 0.45, 0, H);
-        shade.setColorAt(0, QColor(0, 20, 40, 0));
-        shade.setColorAt(1, QColor(0, 20, 40, int(190 * intro)));
-        p.fillRect(rect(), shade);
-    } else {
-        drawBackdrop(p, t);
-        if (m_hasCustom) {
-            const double s = 0.7 + 0.3 * easeOutBack(t / kIntroSeconds);
-            drawCustomCat(p, QRectF(W * 0.1, H * 0.04 + 6 * std::sin(t * 3.0), W * 0.8, H * 0.66 * s));
-        }
+    drawBackdrop(p, t);
+    {
+        const double s = 0.75 + 0.25 * easeOutBack(t / kIntroSeconds) + 0.02 * meowPulse;
+        const double aw = W * 0.8, ah = H * 0.68;
+        drawCustomCat(p, QRectF(W / 2 - aw * s / 2, H * 0.04 + ah * (1 - s) / 2, aw * s, ah * s));
     }
     drawBubbles(p, t, intro);
 
