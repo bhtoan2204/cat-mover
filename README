@@ -126,6 +126,14 @@ sudo apt install ./build/cat-mover_*_amd64.deb
 
 Sau khi cài, tìm **Cat Mover** trong menu ứng dụng. Gỡ bằng `sudo apt remove cat-mover`.
 
+## Setup.exe cho Windows (GitHub Actions)
+
+Workflow `.github/workflows/windows.yml` chạy trên mỗi push/PR và khi bấm "Run workflow": cài Qt 6.8 (kèm Multimedia), build, chạy test, rồi tạo `CatMover-Setup-<version>.exe` bằng NSIS.
+- Tải file ở tab **Actions** → lần chạy → mục **Artifacts** → `CatMover-Setup`.
+- Đẩy tag dạng `v1.1.0` thì installer được đính kèm vào **Releases**.
+
+Build tay trên Windows: cấu hình bằng CMake như trên rồi chạy `cpack` (cần NSIS).
+
 ## Âm thanh
 
 Tiếng meo là `resources/meow.wav` (tạo bằng `python3 tools/gen_meow.py`). Nếu có `qt6-multimedia-dev`, app phát bằng QtMultimedia; nếu không, app dùng `paplay`/`pw-play`/`aplay`/`afplay` có sẵn, và cuối cùng là tiếng beep hệ thống. Đặt `CAT_MOVER_MUTE=1` để tắt hẳn.
