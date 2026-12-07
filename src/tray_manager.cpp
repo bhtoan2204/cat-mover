@@ -1,40 +1,11 @@
 #include "tray_manager.h"
 #include "scheduler_window.h"
+#include "cat_art.h"
 #include <QApplication>
 #include <QMenu>
 #include <QPixmap>
-#include <QPainter>
-#include <QPainterPath>
-#include <QPen>
 
-static QIcon catIcon() {
-    QPixmap px(32, 32);
-    px.fill(Qt::transparent);
-    QPainter p(&px);
-    p.setRenderHint(QPainter::Antialiasing);
-
-    QPainterPath head;
-    head.moveTo(6, 12);
-    head.lineTo(7, 4);
-    head.lineTo(13, 9);
-    head.cubicTo(17, 7, 20, 8, 22, 9);
-    head.lineTo(27, 4);
-    head.lineTo(27, 14);
-    head.cubicTo(29, 24, 23, 29, 16, 29);
-    head.cubicTo(8, 29, 3, 24, 5, 15);
-    head.closeSubpath();
-
-    p.setPen(QPen(QColor("#5d4037"), 1.5));
-    p.setBrush(QColor("#ffb74d"));
-    p.drawPath(head);
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor("#4e342e"));
-    p.drawEllipse(QPointF(11.5, 17), 1.5, 2.0);
-    p.drawEllipse(QPointF(21.5, 17), 1.5, 2.0);
-    p.drawEllipse(QPointF(16.5, 21), 1.3, 1.0);
-    p.end();
-    return QIcon(px);
-}
+static QIcon catIcon() { return QIcon(CatArt::icon(64)); }
 
 TrayManager::TrayManager(SchedulerWindow* window, QObject* parent)
     : QObject(parent), m_window(window)

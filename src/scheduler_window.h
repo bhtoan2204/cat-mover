@@ -45,6 +45,7 @@ private:
         bool repeatDaily = false;
         bool triggered   = false;
         bool sound       = true;
+        QString label;
     };
 
     void setupUI();
@@ -55,13 +56,14 @@ private:
     void updateAlarmList();
     void updateStatus();
     QString mediaLabel(const QString& mediaPath) const;
-    void triggerCat(int dueCount, const QString& mediaPath, bool sound);
+    void triggerCat(int dueCount, const QString& mediaPath, bool sound, const QString& label);
     QDateTime selectedDateTime() const;
     void refreshCountdown();
 
     QDateTimeEdit* m_dtEdit      = nullptr;
     QCheckBox*     m_repeatCheck = nullptr;
     QCheckBox*     m_soundCheck  = nullptr;
+    QLineEdit*     m_labelEdit   = nullptr;
     QTabWidget*    m_modeTabs    = nullptr;
     QTimeEdit*     m_durationEdit = nullptr;
     QLineEdit*     m_mediaEdit   = nullptr;

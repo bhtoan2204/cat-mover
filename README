@@ -4,6 +4,9 @@
 
 ## Tính năng
 
+- Giao diện pastel hiện đại, có ô ghi chú cho mỗi lịch (hiện trên bảng mèo cầm).
+- Khi đến giờ: một con mèo khổng lồ bò ngang toàn màn hình, rồi hiện mặt giữa màn hình, kêu "meo meo" và giơ bảng **DỪNG VIỆC ĐI!**. Nhấn **Mình dừng việc rồi!** (hoặc Esc/Enter) để tắt, hoặc **Báo lại sau 5 phút**. Mèo được vẽ bằng vector nên nét ở mọi độ phân giải; vẫn có thể chọn ảnh/GIF riêng.
+- Chạy ngầm trong system tray; tùy chọn tự chạy khi bật máy (`--background` để khởi động ẩn).
 - Hai kiểu hẹn: **Giờ cố định** (ngày giờ cụ thể, có thể lặp lại hằng ngày) và **Đếm ngược** (ví dụ 10 phút nữa, có nút chọn nhanh).
 - Khi đến giờ, mèo xuất hiện kèm tiếng "meo" (lặp lại trong lúc mèo chạy). Có thể tắt tiếng cho từng lịch.
 - Trạng thái hiển thị thời gian còn lại đến lịch kế tiếp.
@@ -113,6 +116,15 @@ Container dùng socket X11 của host. Trên Wayland thuần hoặc môi trườ
 Một số compositor Wayland không cho ứng dụng tự di chuyển top-level window. Nếu mèo đứng yên khi chạy native, dùng XWayland bằng lệnh `QT_QPA_PLATFORM=xcb make run`.
 
 Image Docker chạy bộ test offscreen ngay trong quá trình build.
+
+## Đóng gói thành ứng dụng (Linux)
+
+```bash
+make package        # tạo file .deb trong thư mục build
+sudo apt install ./build/cat-mover_*_amd64.deb
+```
+
+Sau khi cài, tìm **Cat Mover** trong menu ứng dụng. Gỡ bằng `sudo apt remove cat-mover`.
 
 ## Âm thanh
 

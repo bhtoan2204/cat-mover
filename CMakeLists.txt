@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(DesktopCat VERSION 1.0.0 LANGUAGES CXX)
+project(DesktopCat VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,6 +32,7 @@ set(SOURCES
     main.cpp
     src/scheduler_window.cpp
     src/cat_window.cpp
+    src/cat_art.cpp
     src/tray_manager.cpp
     src/meow_player.cpp
     resources/app.qrc
@@ -72,6 +73,20 @@ else()
 endif()
 
 install(TARGETS DesktopCat RUNTIME DESTINATION bin)
+install(FILES packaging/cat-mover.desktop DESTINATION share/applications)
+install(FILES resources/cat-mover.png
+        DESTINATION share/icons/hicolor/256x256/apps)
+
+# Package with: cmake --build build --target package   (creates a .deb)
+set(CPACK_GENERATOR "DEB")
+set(CPACK_PACKAGE_NAME "cat-mover")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_CONTACT "Cat Mover")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Alarm app where a giant cat tells you to stop working")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+include(CPack)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -87,6 +102,7 @@ if(BUILD_TESTING)
         tests/scheduler_tests.cpp
         src/scheduler_window.cpp
         src/cat_window.cpp
+        src/cat_art.cpp
         src/meow_player.cpp
         src/cuda_processor_cpu.cpp
         resources/app.qrc

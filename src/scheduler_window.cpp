@@ -1,5 +1,13 @@
 #include "scheduler_window.h"
 #include "cat_window.h"
+#include "cat_art.h"
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFrame>
+#include <QGraphicsDropShadowEffect>
+#include <QIcon>
+#include <QStandardPaths>
 #include <QVBoxLayout>
 #include <QGroupBox>
 #include <QPushButton>
@@ -29,6 +37,16 @@ SchedulerWindow::SchedulerWindow(QWidget* parent)
     const QByteArray geometry = settings.value(kWindowGeometryKey).toByteArray();
     if (!geometry.isEmpty()) restoreGeometry(geometry);
 
+    connect(m_catWindow, &CatWindow::snoozeRequested, this,
+            [this](const QString& media, bool sound, const QString& label, int minutes) {
+        const QDateTime when = QDateTime::currentDateTime().addSecs(minutes * 60);
+        m_alarms.push_back({when, when.time(), media, false, false, sound, label});
+        sortAlarms();
+        saveAlarms();
+        updateAlarmList();
+        updateStatus();
+    });
+
     m_checkTimer = new QTimer(this);
     connect(m_checkTimer, &QTimer::timeout, this, &SchedulerWindow::checkAlarms);
     m_checkTimer->start(1000);
@@ -44,34 +62,162 @@ void SchedulerWindow::setCloseToTrayEnabled(bool enabled) {
     m_closeToTrayEnabled = enabled;
 }
 
+namespace {
+const char* kStyleSheet = R"(
+QMainWindow, QWidget#root { background: #FFF5F9; }
+QWidget { font-family: "Segoe UI", "Noto Sans", "Inter", "Helvetica Neue", sans-serif; font-size: 14px; color: #5B3A4B; }
+QFrame#header { border-radius: 24px;
+  background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #FF9EC7, stop:1 #B9A6FF); }
+QFrame#header QLabel { background: transparent; color: white; }
+QLabel#appTitle { font-size: 26px; font-weight: 800; }
+QLabel#appSubtitle { font-size: 13px; }
+QFrame#card { background: white; border-radius: 22px; border: 1px solid #FFE0EC; }
+QFrame#card QLabel#cardTitle { font-size: 16px; font-weight: 700; color: #D6336C; background: transparent; }
+QLineEdit, QDateTimeEdit, QTimeEdit { background: #FFF8FB; border: 1.5px solid #FFD0E2; border-radius: 12px;
+  padding: 8px 12px; selection-background-color: #FF8FB8; }
+QDateTimeEdit::drop-down, QTimeEdit::drop-down { border: none; width: 28px; subcontrol-origin: padding; subcontrol-position: center right; }
+QDateTimeEdit::down-arrow { image: url(:/arrow-down.png); width: 14px; height: 14px; }
+QTimeEdit::up-button, QTimeEdit::down-button { width: 0; border: none; }
+QLineEdit:focus, QDateTimeEdit:focus, QTimeEdit:focus { border-color: #FF6FA5; }
+QTabWidget::pane { border: none; top: 4px; }
+QTabBar::tab { background: #FFE8F1; color: #B05B7E; padding: 9px 18px; border-radius: 14px; margin-right: 8px; font-weight: 600; }
+QTabBar::tab:selected { background: #FF7EB6; color: white; }
+QTabBar::tab:hover:!selected { background: #FFD6E7; }
+QPushButton { border: none; border-radius: 12px; padding: 9px 14px; font-weight: 600; background: #FFE8F1; color: #C2417A; }
+QPushButton:hover { background: #FFD6E7; }
+QPushButton#primary { padding: 13px; font-size: 15px; font-weight: 700; color: white;
+  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FF7EB6, stop:1 #FF9A8B); }
+QPushButton#primary:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F2609F, stop:1 #FF8575); }
+QPushButton#danger { background: #FFEDEE; color: #D9435A; }
+QPushButton#danger:hover { background: #FFD9DD; }
+QListWidget { border: none; background: transparent; outline: 0; }
+QListWidget::item { background: #FFF3F8; border-radius: 12px; padding: 10px 12px; margin: 3px 0; }
+QListWidget::item:selected { background: #FFD6E7; color: #8E2A57; }
+QCheckBox { spacing: 8px; background: transparent; }
+QCheckBox::indicator { width: 18px; height: 18px; border-radius: 6px; border: 2px solid #FFB3D0; background: white; }
+QCheckBox::indicator:checked { background: #FF7EB6; border-color: #FF7EB6; }
+QLabel#status { color: #A07890; background: transparent; }
+)";
+
+QFrame* makeCard(const QString& title, QWidget* parent, QVBoxLayout** inner) {
+    auto* card = new QFrame(parent);
+    card->setObjectName("card");
+    auto* shadow = new QGraphicsDropShadowEffect(card);
+    shadow->setBlurRadius(28);
+    shadow->setOffset(0, 6);
+    shadow->setColor(QColor(255, 126, 182, 60));
+    card->setGraphicsEffect(shadow);
+    auto* layout = new QVBoxLayout(card);
+    layout->setContentsMargins(18, 16, 18, 18);
+    layout->setSpacing(10);
+    auto* heading = new QLabel(title, card);
+    heading->setObjectName("cardTitle");
+    layout->addWidget(heading);
+    *inner = layout;
+    return card;
+}
+
+QString autostartFile() {
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
+        .filePath("autostart/cat-mover.desktop");
+}
+
+bool autostartSupported() {
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool autostartEnabled() {
+#if defined(Q_OS_LINUX)
+    return QFile::exists(autostartFile());
+#elif defined(Q_OS_WIN)
+    QSettings run("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", QSettings::NativeFormat);
+    return run.contains("CatMover");
+#else
+    return false;
+#endif
+}
+
+void setAutostart(bool enabled) {
+    const QString exe = QCoreApplication::applicationFilePath();
+#if defined(Q_OS_LINUX)
+    const QString path = autostartFile();
+    if (!enabled) { QFile::remove(path); return; }
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        f.write(("[Desktop Entry]\nType=Application\nName=Cat Mover\n""Comment=Hẹn giờ cùng mèo\nExec=\"" + exe + "\" --background\n""Icon=cat-mover\nX-GNOME-Autostart-enabled=true\n").toUtf8());
+    }
+#elif defined(Q_OS_WIN)
+    QSettings run("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", QSettings::NativeFormat);
+    if (enabled) run.setValue("CatMover", "\"" + QDir::toNativeSeparators(exe) + "\" --background");
+    else run.remove("CatMover");
+#else
+    Q_UNUSED(enabled); Q_UNUSED(exe);
+#endif
+}
+}  // namespace
+
 void SchedulerWindow::setupUI() {
-    setWindowTitle("Cat Mover — Hẹn giờ mèo");
-    setMinimumWidth(400);
+    setWindowTitle("Cat Mover — Hẹn giờ cùng mèo");
+    setWindowIcon(QIcon(CatArt::icon(256)));
+    setMinimumWidth(460);
+    setStyleSheet(kStyleSheet);
 
     auto* central = new QWidget(this);
+    central->setObjectName("root");
     setCentralWidget(central);
 
     auto* mainLayout = new QVBoxLayout(central);
-    mainLayout->setSpacing(12);
-    mainLayout->setContentsMargins(16, 16, 16, 16);
+    mainLayout->setSpacing(14);
+    mainLayout->setContentsMargins(18, 18, 18, 14);
 
-    // ── Scheduler group ────────────────────────────────────────────────────
-    auto* schedGroup  = new QGroupBox("Hẹn giờ mới", central);
-    auto* schedLayout = new QVBoxLayout(schedGroup);
+    // ── Header ─────────────────────────────────────────────────────────────
+    auto* header = new QFrame(central);
+    header->setObjectName("header");
+    auto* headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(20, 14, 20, 14);
+    auto* logo = new QLabel(header);
+    logo->setPixmap(CatArt::icon(72));
+    headerLayout->addWidget(logo);
+    auto* titles = new QVBoxLayout();
+    auto* title = new QLabel("Cat Mover", header);
+    title->setObjectName("appTitle");
+    auto* subtitle = new QLabel(QString::fromUtf8("Hẹn giờ để mèo nhắc bạn nghỉ ngơi"), header);
+    subtitle->setObjectName("appSubtitle");
+    titles->addWidget(title);
+    titles->addWidget(subtitle);
+    headerLayout->addLayout(titles, 1);
+    mainLayout->addWidget(header);
+
+    // ── New alarm card ─────────────────────────────────────────────────────
+    QVBoxLayout* schedLayout = nullptr;
+    mainLayout->addWidget(makeCard(QString::fromUtf8("Hẹn giờ mới"), central, &schedLayout));
+    QWidget* schedGroup = schedLayout->parentWidget();
+
+    m_labelEdit = new QLineEdit(schedGroup);
+    m_labelEdit->setPlaceholderText(QString::fromUtf8("Nhắc mình điều gì? (vd: Uống nước)"));
+    m_labelEdit->setMaxLength(60);
+    schedLayout->addWidget(m_labelEdit);
 
     m_modeTabs = new QTabWidget(schedGroup);
 
     auto* fixedPage = new QWidget(m_modeTabs);
     auto* fixedLayout = new QVBoxLayout(fixedPage);
+    fixedLayout->setContentsMargins(0, 8, 0, 0);
     m_dtEdit = new QDateTimeEdit(QDateTime::currentDateTime().addSecs(60), fixedPage);
     m_dtEdit->setDisplayFormat("dd/MM/yyyy  HH:mm:ss");
     m_dtEdit->setCalendarPopup(true);
     m_dtEdit->setMinimumDateTime(QDateTime::currentDateTime());
     fixedLayout->addWidget(m_dtEdit);
-    m_modeTabs->addTab(fixedPage, "⏰ Giờ cố định");
+    m_modeTabs->addTab(fixedPage, QString::fromUtf8("Giờ cố định"));
 
     auto* countdownPage = new QWidget(m_modeTabs);
     auto* countdownLayout = new QVBoxLayout(countdownPage);
+    countdownLayout->setContentsMargins(0, 8, 0, 0);
     m_durationEdit = new QTimeEdit(QTime(0, 5, 0), countdownPage);
     m_durationEdit->setDisplayFormat("HH 'giờ' mm 'phút' ss 'giây'");
     countdownLayout->addWidget(m_durationEdit);
@@ -84,7 +230,7 @@ void SchedulerWindow::setupUI() {
         presetLayout->addWidget(preset);
     }
     countdownLayout->addLayout(presetLayout);
-    m_modeTabs->addTab(countdownPage, "⏳ Đếm ngược");
+    m_modeTabs->addTab(countdownPage, QString::fromUtf8("Đếm ngược"));
     schedLayout->addWidget(m_modeTabs);
 
     m_repeatCheck = new QCheckBox("Lặp lại hàng ngày", schedGroup);
@@ -94,15 +240,24 @@ void SchedulerWindow::setupUI() {
         m_repeatCheck->setEnabled(index == 0);
         if (index != 0) m_repeatCheck->setChecked(false);
     });
+    // Size the tab area to the current page only (no blank gap under the short page).
+    connect(m_modeTabs, &QTabWidget::currentChanged, this, [this](int index) {
+        for (int i = 0; i < m_modeTabs->count(); ++i) {
+            m_modeTabs->widget(i)->setSizePolicy(QSizePolicy::Ignored,
+                i == index ? QSizePolicy::Preferred : QSizePolicy::Ignored);
+        }
+        m_modeTabs->updateGeometry();
+    });
+    m_modeTabs->widget(1)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
 
-    m_soundCheck = new QCheckBox("🐱 Mèo kêu khi đến giờ", schedGroup);
+    m_soundCheck = new QCheckBox(QString::fromUtf8("Mèo kêu meo meo khi đến giờ"), schedGroup);
     m_soundCheck->setChecked(true);
     schedLayout->addWidget(m_soundCheck);
 
     auto* mediaLayout = new QHBoxLayout();
     m_mediaEdit = new QLineEdit(schedGroup);
     m_mediaEdit->setReadOnly(true);
-    m_mediaEdit->setPlaceholderText("Dùng GIF mặc định");
+    m_mediaEdit->setPlaceholderText("Mèo khổng lồ mặc định");
     mediaLayout->addWidget(m_mediaEdit, 1);
 
     auto* chooseMediaBtn = new QPushButton("Chọn ảnh/GIF", schedGroup);
@@ -114,36 +269,44 @@ void SchedulerWindow::setupUI() {
     mediaLayout->addWidget(clearMediaBtn);
     schedLayout->addLayout(mediaLayout);
 
-    auto* addBtn = new QPushButton("＋  Thêm lịch hẹn", schedGroup);
-    addBtn->setStyleSheet(
-        "QPushButton { background:#4CAF50; color:white; border-radius:5px; padding:7px; font-weight:bold; }"
-        "QPushButton:hover { background:#388E3C; }");
+    auto* addBtn = new QPushButton(QString::fromUtf8("+  Thêm lịch hẹn"), schedGroup);
+    addBtn->setObjectName("primary");
+    addBtn->setCursor(Qt::PointingHandCursor);
     connect(addBtn, &QPushButton::clicked, this, &SchedulerWindow::addAlarm);
     schedLayout->addWidget(addBtn);
 
-    mainLayout->addWidget(schedGroup);
-
-    // ── Alarm list group ───────────────────────────────────────────────────
-    auto* listGroup  = new QGroupBox("Lịch hẹn đã đặt", central);
-    auto* listLayout = new QVBoxLayout(listGroup);
+    // ── Alarm list card ────────────────────────────────────────────────────
+    QVBoxLayout* listLayout = nullptr;
+    mainLayout->addWidget(makeCard(QString::fromUtf8("Lịch hẹn đã đặt"), central, &listLayout), 1);
+    QWidget* listGroup = listLayout->parentWidget();
 
     m_alarmList = new QListWidget(listGroup);
     m_alarmList->setMinimumHeight(130);
-    listLayout->addWidget(m_alarmList);
+    listLayout->addWidget(m_alarmList, 1);
 
-    auto* removeBtn = new QPushButton("✕  Xóa lịch đã chọn", listGroup);
-    removeBtn->setStyleSheet(
-        "QPushButton { background:#f44336; color:white; border-radius:5px; padding:7px; font-weight:bold; }"
-        "QPushButton:hover { background:#c62828; }");
+    auto* listButtons = new QHBoxLayout();
+    auto* removeBtn = new QPushButton(QString::fromUtf8("✕  Xóa lịch đã chọn"), listGroup);
+    removeBtn->setObjectName("danger");
     connect(removeBtn, &QPushButton::clicked, this, &SchedulerWindow::removeAlarm);
-    listLayout->addWidget(removeBtn);
+    listButtons->addWidget(removeBtn, 1);
+    auto* testBtn = new QPushButton(QString::fromUtf8("Thử gọi mèo"), listGroup);
+    connect(testBtn, &QPushButton::clicked, this, [this]() {
+        triggerCat(1, m_mediaEdit->text().trimmed(), m_soundCheck->isChecked(), m_labelEdit->text().trimmed());
+    });
+    listButtons->addWidget(testBtn, 1);
+    listLayout->addLayout(listButtons);
 
-    mainLayout->addWidget(listGroup);
-
-    // ── Status ─────────────────────────────────────────────────────────────
+    // ── Footer ─────────────────────────────────────────────────────────────
     m_statusLabel = new QLabel("Chưa có lịch hẹn nào.", central);
-    m_statusLabel->setStyleSheet("QLabel { color:#666; font-style:italic; padding:4px 0; }");
+    m_statusLabel->setObjectName("status");
     mainLayout->addWidget(m_statusLabel);
+
+    if (autostartSupported()) {
+        auto* autoStart = new QCheckBox(QString::fromUtf8("Tự chạy ngầm khi bật máy"), central);
+        autoStart->setChecked(autostartEnabled());
+        connect(autoStart, &QCheckBox::toggled, this, [](bool on) { setAutostart(on); });
+        mainLayout->addWidget(autoStart);
+    }
 }
 
 void SchedulerWindow::addAlarm() {
@@ -169,7 +332,7 @@ void SchedulerWindow::addAlarm() {
 
     m_alarms.push_back({when, when.time(), mediaPath,
                         m_repeatCheck->isChecked() && !countdown, false,
-                        m_soundCheck->isChecked()});
+                        m_soundCheck->isChecked(), m_labelEdit->text().trimmed()});
     sortAlarms();
     saveAlarms();
     updateAlarmList();
@@ -178,6 +341,7 @@ void SchedulerWindow::addAlarm() {
     m_dtEdit->setMinimumDateTime(now);
     m_dtEdit->setDateTime(now.addSecs(60));
     clearMedia();
+    m_labelEdit->clear();
 }
 
 QDateTime SchedulerWindow::selectedDateTime() const {
@@ -216,6 +380,7 @@ void SchedulerWindow::checkAlarms() {
     int dueCount = 0;
     QString dueMediaPath;
     bool dueSound = false;
+    QString dueLabel;
 
     for (auto& alarm : m_alarms) {
         if (!alarm.dateTime.isValid()) {
@@ -228,6 +393,7 @@ void SchedulerWindow::checkAlarms() {
             ++dueCount;
             if (dueMediaPath.isEmpty()) dueMediaPath = alarm.mediaPath;
             dueSound = dueSound || alarm.sound;
+            if (dueLabel.isEmpty()) dueLabel = alarm.label;
             dirty = true;
             if (alarm.repeatDaily) {
                 if (!advanceDailyAlarm(alarm, now)) alarm.triggered = true;
@@ -249,7 +415,7 @@ void SchedulerWindow::checkAlarms() {
         updateStatus();
     }
 
-    if (dueCount > 0) triggerCat(dueCount, dueMediaPath, dueSound);
+    if (dueCount > 0) triggerCat(dueCount, dueMediaPath, dueSound, dueLabel);
     refreshCountdown();
 }
 
@@ -271,7 +437,8 @@ void SchedulerWindow::loadAlarms() {
         m_alarms.push_back({dateTime, repeatTime,
                             settings.value("mediaPath").toString(),
                             settings.value("repeatDaily", false).toBool(), false,
-                            settings.value("sound", true).toBool()});
+                            settings.value("sound", true).toBool(),
+                            settings.value("label").toString()});
     }
     settings.endArray();
 
@@ -291,6 +458,7 @@ void SchedulerWindow::saveAlarms() const {
         settings.setValue("mediaPath", m_alarms[i].mediaPath);
         settings.setValue("repeatDaily", m_alarms[i].repeatDaily);
         settings.setValue("sound", m_alarms[i].sound);
+        settings.setValue("label", m_alarms[i].label);
     }
     settings.endArray();
     settings.sync();
@@ -335,10 +503,12 @@ bool SchedulerWindow::advanceDailyAlarm(Alarm& alarm, const QDateTime& now) {
 void SchedulerWindow::updateAlarmList() {
     m_alarmList->clear();
     for (const auto& alarm : m_alarms) {
-        QString text = alarm.dateTime.toString("dd/MM/yyyy  HH:mm:ss");
-        if (alarm.repeatDaily) text += "  (hàng ngày)";
-        text += "  •  " + mediaLabel(alarm.mediaPath);
-        if (!alarm.sound) text += "  🔇";
+        QString text;
+        if (!alarm.label.isEmpty()) text = alarm.label + "\n";
+        text += alarm.dateTime.toString("dd/MM/yyyy  HH:mm:ss");
+        if (alarm.repeatDaily) text += "(hàng ngày)";
+        text += "•  " + mediaLabel(alarm.mediaPath);
+        if (!alarm.sound) text += "🔇";
         m_alarmList->addItem(text);
     }
 }
@@ -360,7 +530,7 @@ void SchedulerWindow::updateStatus() {
             .arg(secs / 60 % 60, 2, 10, QChar('0'))
             .arg(secs % 60, 2, 10, QChar('0'));
         m_statusLabel->setText("Lịch tiếp theo: " + next.toString("dd/MM/yyyy  HH:mm:ss")
-                               + "  (còn " + remaining + ")");
+                               + "(còn " + remaining +")");
     }
     else
         m_statusLabel->setText("Chưa có lịch hẹn nào.");
@@ -372,10 +542,10 @@ QString SchedulerWindow::mediaLabel(const QString& mediaPath) const {
     return info.fileName().isEmpty() ? mediaPath : info.fileName();
 }
 
-void SchedulerWindow::triggerCat(int dueCount, const QString& mediaPath, bool sound) {
-    m_catWindow->showCat(mediaPath, sound);
+void SchedulerWindow::triggerCat(int dueCount, const QString& mediaPath, bool sound, const QString& label) {
+    m_catWindow->showCat(mediaPath, sound, dueCount == 1 ? label : QString());
     const QString message = dueCount == 1
-        ? QStringLiteral("Đến giờ: %1").arg(mediaLabel(mediaPath))
+        ? QStringLiteral("Đến giờ: %1").arg(label.isEmpty() ? mediaLabel(mediaPath) : label)
         : QStringLiteral("%1 lịch hẹn vừa đến giờ!").arg(dueCount);
     emit alarmTriggered(message);
 }

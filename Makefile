@@ -1,4 +1,4 @@
-.PHONY: configure build build-cuda test run install clean
+.PHONY: configure build build-cuda test run install package clean
 
 BUILD_DIR ?= build
 BUILD_TYPE ?= Release
@@ -27,6 +27,9 @@ test: build
 
 run: build
 	./"$(BUILD_DIR)"/DesktopCat
+
+package: build
+	cmake --build "$(BUILD_DIR)" --target package
 
 install: build
 	cmake --install "$(BUILD_DIR)"

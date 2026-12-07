@@ -1,47 +1,54 @@
 #pragma once
-#include <QWidget>
 #include <QElapsedTimer>
-#include <QLabel>
 #include <QMovie>
-#include <QPoint>
 #include <QPixmap>
-#include <QSize>
 #include <QString>
 #include <QTimer>
+#include <QWidget>
 
 class MeowPlayer;
+class QPushButton;
 
+// Full-screen overlay: a giant cat walks across the screen, then pops up
+// meowing and holding a "stop working" sign until the user dismisses it.
 class CatWindow : public QWidget {
     Q_OBJECT
 public:
     explicit CatWindow(QWidget* parent = nullptr);
-    void showCat(const QString& mediaPath = QString(), bool playSound = true);
+    void showCat(const QString& mediaPath = QString(), bool playSound = true,
+                 const QString& label = QString());
+
+signals:
+    // User asked to be reminded again; carries the original alarm settings.
+    void snoozeRequested(const QString& mediaPath, bool playSound, const QString& label, int minutes);
 
 protected:
-    void mousePressEvent(QMouseEvent* event) override;
-
-private slots:
-    void onFrameChanged(int frameNumber);
-    void updatePosition();
+    void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
-    bool loadMedia(const QString& mediaPath);
-    void stopAndHide();
-    void useFallback();
+    void tick();
+    void dismiss();
+    void layoutButtons();
+    bool loadCustomMedia(const QString& mediaPath);
+    void drawCustomCat(QPainter& p, const QRectF& area);
+    void drawBackdrop(QPainter& p, double t);
 
-    QLabel* m_label          = nullptr;
-    QMovie* m_movie          = nullptr;
-    QTimer* m_autoHideTimer  = nullptr;
-    QTimer* m_moveTimer      = nullptr;
-    QTimer* m_meowTimer      = nullptr;
-    MeowPlayer* m_meow       = nullptr;
-    QElapsedTimer m_moveClock;
-    QSize   m_sourceSize;
-    QPoint  m_startPosition;
-    QPoint  m_endPosition;
+    QTimer* m_frameTimer = nullptr;
+    QTimer* m_autoHideTimer = nullptr;
+    MeowPlayer* m_meow = nullptr;
+    QPushButton* m_doneButton = nullptr;
+    QPushButton* m_snoozeButton = nullptr;
+    QElapsedTimer m_clock;
+
+    QMovie* m_movie = nullptr;
+    QPixmap m_customPixmap;
+    bool m_hasCustom = false;
+
     QString m_mediaPath;
-    QPixmap m_staticPixmap;
-    bool    m_useCuda        = false;
-    bool    m_movieValid     = false;
-    bool    m_staticImageValid = false;
+    QString m_label;
+    bool m_sound = true;
+    double m_lastMeowAt = -10.0;
+    double m_nextMeowAt = 0.0;
 };
