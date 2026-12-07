@@ -8,17 +8,21 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QRandomGenerator>
 #include <QScreen>
 #include <algorithm>
 #include <cmath>
 
 namespace {
-constexpr double kWalkSeconds = 3.8;     // cat crosses the screen
-constexpr double kPopSeconds = 0.8;      // front cat pops up
-constexpr double kMeowEvery = 2.2;
-constexpr double kMeowLength = 0.9;
+constexpr double kFirstMeowAt = 0.6;
+constexpr double kIntroSeconds = 1.1;    // photo zooms in and fades in
+constexpr double kSignAt = 1.5;          // sign slides up
+constexpr double kButtonsAt = 2.3;
+constexpr double kMeowEvery = 2.4;
+constexpr double kMeowLength = 1.1;
 constexpr int kAutoHideMs = 5 * 60 * 1000;
 constexpr int kSnoozeMinutes = 5;
+constexpr int kPhotoCount = 5;
 
 double easeOutCubic(double x) { x = std::clamp(x, 0.0, 1.0); return 1 - std::pow(1 - x, 3); }
 double easeOutBack(double x) {
@@ -28,7 +32,7 @@ double easeOutBack(double x) {
 }
 
 const char* kButtonStyle =
-    "QPushButton { border:none; border-radius:22px; padding:14px 30px; font-size:20px; font-weight:700; }""QPushButton#done { background:#FF5C9D; color:white; }""QPushButton#done:hover { background:#E8438A; }""QPushButton#snooze { background:rgba(255,255,255,235); color:#C2417A; }""QPushButton#snooze:hover { background:white; }";
+    "QPushButton { border:none; border-radius:22px; padding:14px 30px; font-size:20px; font-weight:700; }""QPushButton#done { background:#2D9CE6; color:white; }""QPushButton#done:hover { background:#1479C9; }""QPushButton#snooze { background:rgba(255,255,255,235); color:#1479C9; }""QPushButton#snooze:hover { background:white; }";
 }  // namespace
 
 CatWindow::CatWindow(QWidget* parent)
@@ -38,12 +42,16 @@ CatWindow::CatWindow(QWidget* parent)
     setFocusPolicy(Qt::StrongFocus);
 
     m_meow = new MeowPlayer(this);
+    for (int i = 1; i <= kPhotoCount; ++i) {
+        QPixmap px(QString(":/cats/cat%1.jpg").arg(i));
+        if (!px.isNull()) m_photos.append(px);
+    }
 
     m_movie = new QMovie(this);
     m_movie->setCacheMode(QMovie::CacheAll);
     connect(m_movie, &QMovie::frameChanged, this, [this]() { m_customPixmap = m_movie->currentPixmap(); });
 
-    m_doneButton = new QPushButton(QString::fromUtf8("✓  Mình dừng việc rồi!"), this);
+    m_doneButton = new QPushButton(QString::fromUtf8("✓  Mình uống nước rồi!"), this);
     m_doneButton->setObjectName("done");
     m_snoozeButton = new QPushButton(QString::fromUtf8("Báo lại sau %1 phút").arg(kSnoozeMinutes), this);
     m_snoozeButton->setObjectName("snooze");
@@ -60,7 +68,7 @@ CatWindow::CatWindow(QWidget* parent)
 
     m_frameTimer = new QTimer(this);
     m_frameTimer->setTimerType(Qt::PreciseTimer);
-    m_frameTimer->setInterval(16);
+    m_frameTimer->setInterval(20);
     connect(m_frameTimer, &QTimer::timeout, this, &CatWindow::tick);
 
     m_autoHideTimer = new QTimer(this);
@@ -104,8 +112,15 @@ void CatWindow::showCat(const QString& mediaPath, bool playSound, const QString&
     m_snoozeButton->hide();
     layoutButtons();
 
+    // pick a different cat each time
+    if (!m_photos.isEmpty()) {
+        int next = QRandomGenerator::global()->bounded(int(m_photos.size()));
+        if (next == m_photoIndex) next = (next + 1) % m_photos.size();
+        m_photoIndex = next;
+    }
+
     m_lastMeowAt = -10.0;
-    m_nextMeowAt = 0.2;
+    m_nextMeowAt = kFirstMeowAt;
     m_clock.restart();
     showFullScreen();
     raise();
@@ -147,16 +162,12 @@ void CatWindow::layoutButtons() {
 
 void CatWindow::tick() {
     const double t = m_clock.elapsed() / 1000.0;
-    if (m_sound && t >= m_nextMeowAt) {
-        // the first meow comes with the walk, the next ones follow the cat's arrival
-        m_meow->play();
+    if (t >= m_nextMeowAt) {
+        if (m_sound) m_meow->play();
         m_lastMeowAt = t;
-        m_nextMeowAt = (t < kWalkSeconds) ? kWalkSeconds : t + kMeowEvery;
-    } else if (!m_sound && t >= m_nextMeowAt) {
-        m_lastMeowAt = t;  // still animate the mouth
-        m_nextMeowAt = (t < kWalkSeconds) ? kWalkSeconds : t + kMeowEvery;
+        m_nextMeowAt = t + kMeowEvery;
     }
-    if (t > kWalkSeconds + kPopSeconds + 0.6 && !m_doneButton->isVisible()) {
+    if (t > kButtonsAt && !m_doneButton->isVisible()) {
         m_doneButton->show();
         m_snoozeButton->show();
         m_doneButton->raise();
@@ -166,27 +177,28 @@ void CatWindow::tick() {
 }
 
 void CatWindow::drawBackdrop(QPainter& p, double t) {
-    const double a = std::clamp(t / 1.0, 0.0, 1.0);
+    // Only visible behind custom GIFs/images: a cool aqua wash.
+    const double a = std::clamp(t / 0.8, 0.0, 1.0);
     QLinearGradient g(0, 0, width(), height());
-    g.setColorAt(0, QColor(255, 196, 222, int(235 * a)));
-    g.setColorAt(1, QColor(214, 196, 255, int(235 * a)));
+    g.setColorAt(0, QColor(143, 216, 255, int(235 * a)));
+    g.setColorAt(1, QColor(201, 182, 255, int(235 * a)));
     p.fillRect(rect(), g);
+}
 
-    // floating hearts
-    p.setPen(Qt::NoPen);
-    for (int i = 0; i < 14; ++i) {
+void CatWindow::drawBubbles(QPainter& p, double t, double alpha) {
+    for (int i = 0; i < 16; ++i) {
         const double seed = i * 12.9898;
-        const double fx = std::fmod(std::sin(seed) * 43758.5453, 1.0);
-        const double x = std::abs(fx) * width();
-        const double speed = 0.04 + 0.05 * std::abs(std::fmod(std::sin(seed * 2) * 9301.0, 1.0));
-        const double y = height() * (1.1 - std::fmod(t * speed + std::abs(fx), 1.2));
-        const double s = height() * (0.025 + 0.03 * std::abs(std::fmod(std::sin(seed * 3) * 777.0, 1.0)));
-        p.setBrush(QColor(255, 255, 255, int(120 * a)));
-        QPainterPath heart;
-        heart.moveTo(x, y + s * 0.3);
-        heart.cubicTo(x - s, y - s * 0.6, x - s * 0.2, y - s * 1.1, x, y - s * 0.35);
-        heart.cubicTo(x + s * 0.2, y - s * 1.1, x + s, y - s * 0.6, x, y + s * 0.3);
-        p.drawPath(heart);
+        const double fx = std::abs(std::fmod(std::sin(seed) * 43758.5453, 1.0));
+        const double speed = 0.05 + 0.07 * std::abs(std::fmod(std::sin(seed * 2) * 9301.0, 1.0));
+        const double radius = height() * (0.012 + 0.03 * std::abs(std::fmod(std::sin(seed * 3) * 777.0, 1.0)));
+        const double x = fx * width() + std::sin(t * 1.3 + i) * radius;
+        const double y = height() * (1.1 - std::fmod(t * speed + fx, 1.2));
+        p.setPen(QPen(QColor(255, 255, 255, int(150 * alpha)), 2));
+        p.setBrush(QColor(143, 216, 255, int(60 * alpha)));
+        p.drawEllipse(QPointF(x, y), radius, radius);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(255, 255, 255, int(170 * alpha)));
+        p.drawEllipse(QPointF(x - radius * 0.35, y - radius * 0.35), radius * 0.22, radius * 0.22);
     }
 }
 
@@ -207,80 +219,75 @@ void CatWindow::paintEvent(QPaintEvent*) {
 
     const double t = m_clock.elapsed() / 1000.0;
     const double W = width(), H = height();
-    drawBackdrop(p, t);
-
-    const QString title = QString::fromUtf8("DỪNG VIỆC ĐI!");
-    const QString subtitle = m_label.isEmpty() ? QString::fromUtf8("Đến giờ nghỉ ngơi rồi, meo meo~") : m_label;
-
+    const double intro = easeOutCubic(t / kIntroSeconds);
     const double meowAge = t - m_lastMeowAt;
-    const double mouth = (meowAge >= 0 && meowAge < kMeowLength)
-        ? std::sin(M_PI * meowAge / kMeowLength) * (0.65 + 0.35 * std::sin(meowAge * 22)) : 0.0;
+    const double meowPulse = (meowAge >= 0 && meowAge < kMeowLength)
+        ? std::sin(M_PI * std::min(1.0, meowAge / 0.5)) * std::exp(-meowAge * 2.0) : 0.0;
 
-    if (t < kWalkSeconds) {
-        // Phase 1: the giant cat crawls across the whole screen.
-        const double progress = t / kWalkSeconds;
-        const double w = std::min(W * 1.0, H * 1.65);
-        const double h = w * 0.6;
-        const double x = -w + (W + w) * progress;
-        const double y = H - h * 1.02;
-        if (m_hasCustom) {
-            drawCustomCat(p, QRectF(x, H * 0.12 + 10 * std::sin(t * 9), w, H * 0.8));
-        } else {
-            CatArt::drawWalkingCat(p, QRectF(x, y, w, h), t * 11.0);
-        }
+    const QString title = QString::fromUtf8("NGHỈ 5 PHÚT NÀO!");
+    const QString subtitle = m_label.isEmpty()
+        ? QString::fromUtf8("Uống một ngụm nước nhé!") : m_label;
+
+    const bool usePhoto = !m_hasCustom && m_photoIndex >= 0 && m_photoIndex < m_photos.size();
+    if (usePhoto) {
+        // Real cat photo, "cover" fitted so the cat floods the whole screen.
+        const QPixmap& photo = m_photos[m_photoIndex];
+        const double zoom = (1.35 - 0.30 * intro) + 0.015 * t + 0.03 * meowPulse;
+        const double scale = std::max(W / photo.width(), H / photo.height()) * zoom;
+        const double w = photo.width() * scale, h = photo.height() * scale;
+        p.setOpacity(intro);
+        p.drawPixmap(QRectF((W - w) / 2, (H - h) * 0.45, w, h), photo, QRectF(photo.rect()));
+        p.setOpacity(1.0);
+
+        // darken the bottom so the sign and buttons stay readable
+        QLinearGradient shade(0, H * 0.45, 0, H);
+        shade.setColorAt(0, QColor(0, 20, 40, 0));
+        shade.setColorAt(1, QColor(0, 20, 40, int(190 * intro)));
+        p.fillRect(rect(), shade);
     } else {
-        // Phase 2: front-facing cat pops up and holds the sign.
-        const double u = (t - kWalkSeconds) / kPopSeconds;
-        const double scale = 0.15 + 0.85 * easeOutBack(u);
-        const double raise = easeOutCubic((t - kWalkSeconds - kPopSeconds * 0.6) / 0.7);
-        const double swing = 2.2 * std::sin(t * 2.4) * raise;
-        const double bob = 6 * std::sin(t * 3.0);
-
+        drawBackdrop(p, t);
         if (m_hasCustom) {
-            const double ah = H * 0.62 * scale;
-            drawCustomCat(p, QRectF(W * 0.1, H * 0.04 + bob, W * 0.8, ah));
-            const QRectF board(W * 0.2, H * (0.70 + (1 - raise) * 0.4), W * 0.6, H * 0.2);
-            p.save();
-            p.translate(board.center());
-            p.rotate(swing);
-            p.translate(-board.center());
-            CatArt::drawSign(p, board, title, subtitle);
-            p.restore();
-        } else {
-            const double side = H * 1.1 * scale;
-            const QRectF cat(W / 2 - side / 2, H - side * 0.95 + bob, side, side);
-            CatArt::FrontPose pose;
-            pose.mouthOpen = mouth;
-            const double phaseT = std::fmod(t, 3.2);
-            pose.blink = phaseT > 3.0;
-            pose.signRaise = raise;
-            pose.swing = swing;
-            pose.title = title;
-            pose.subtitle = subtitle;
-            CatArt::drawFrontCat(p, cat, pose);
+            const double s = 0.7 + 0.3 * easeOutBack(t / kIntroSeconds);
+            drawCustomCat(p, QRectF(W * 0.1, H * 0.04 + 6 * std::sin(t * 3.0), W * 0.8, H * 0.66 * s));
         }
+    }
+    drawBubbles(p, t, intro);
 
-        // "MEO!" bubbles around each meow
-        if (meowAge >= 0 && meowAge < 1.1) {
-            const double a = std::clamp(1.0 - meowAge / 1.1, 0.0, 1.0);
-            const double pop = easeOutBack(meowAge / 0.25);
-            const int meowIndex = int(m_lastMeowAt * 10) % 2;
-            const QPointF c(meowIndex ? W * 0.84 : W * 0.16, H * 0.22);
-            QFont f = p.font();
-            f.setBold(true);
-            f.setPixelSize(std::max(1, int(H * 0.13 * pop)));
-            p.setFont(f);
-            p.setPen(QColor(255, 255, 255, int(255 * a)));
-            const QRectF r(c.x() - W * 0.18, c.y() - H * 0.1, W * 0.36, H * 0.2);
-            p.save();
-            p.translate(c);
-            p.rotate(meowIndex ? 8 : -8);
-            p.translate(-c);
-            p.setPen(QColor(214, 51, 108, int(255 * a)));
-            p.drawText(r.translated(4, 4), Qt::AlignCenter, QStringLiteral("MEO!"));
-            p.setPen(QColor(255, 255, 255, int(255 * a)));
-            p.drawText(r, Qt::AlignCenter, QStringLiteral("MEO!"));
-            p.restore();
-        }
+    // sign slides up from the bottom
+    const double raise = easeOutBack((t - kSignAt) / 0.8);
+    const double boardW = std::min(W * 0.72, H * 1.45);
+    const double boardH = std::min(H * 0.22, boardW * 0.24);
+    const double rest = H - boardH - std::max(24.0, H / 30.0) - H * 0.09;
+    const double y = rest + (1.0 - std::clamp(raise, 0.0, 1.2)) * (boardH + H * 0.2);
+    if (t > kSignAt) {
+        p.save();
+        const QRectF board(W / 2 - boardW / 2, y, boardW, boardH);
+        p.translate(board.center());
+        p.rotate(1.2 * std::sin(t * 2.2));
+        p.translate(-board.center());
+        CatArt::drawSign(p, board, title, subtitle);
+        p.restore();
+    }
+
+    // "MEO!" pops up around each meow
+    if (meowAge >= 0 && meowAge < kMeowLength) {
+        const double a = std::clamp(1.0 - meowAge / kMeowLength, 0.0, 1.0);
+        const double pop = easeOutBack(meowAge / 0.25);
+        const bool left = int(m_lastMeowAt * 10) % 2 == 0;
+        const QPointF c(left ? W * 0.17 : W * 0.83, H * 0.2);
+        QFont f = p.font();
+        f.setBold(true);
+        f.setPixelSize(std::max(1, int(H * 0.13 * pop)));
+        p.setFont(f);
+        const QRectF r(c.x() - W * 0.18, c.y() - H * 0.1, W * 0.36, H * 0.2);
+        p.save();
+        p.translate(c);
+        p.rotate(left ? -8 : 8);
+        p.translate(-c);
+        p.setPen(QColor(20, 121, 201, int(255 * a)));
+        p.drawText(r.translated(4, 4), Qt::AlignCenter, QStringLiteral("MEO!"));
+        p.setPen(QColor(255, 255, 255, int(255 * a)));
+        p.drawText(r, Qt::AlignCenter, QStringLiteral("MEO!"));
+        p.restore();
     }
 }

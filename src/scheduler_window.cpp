@@ -195,7 +195,7 @@ void SchedulerWindow::setupUI() {
     auto* titles = new QVBoxLayout();
     auto* title = new QLabel("Cam", header);
     title->setObjectName("appTitle");
-    auto* subtitle = new QLabel(QString::fromUtf8("Hẹn giờ để mèo nhắc bạn nghỉ ngơi"), header);
+    auto* subtitle = new QLabel(QString::fromUtf8("Nghỉ 5 phút, uống miếng nước, mèo nhắc bạn nhé"), header);
     subtitle->setObjectName("appSubtitle");
     titles->addWidget(title);
     titles->addWidget(subtitle);
@@ -208,7 +208,7 @@ void SchedulerWindow::setupUI() {
     QWidget* schedGroup = schedLayout->parentWidget();
 
     m_labelEdit = new QLineEdit(schedGroup);
-    m_labelEdit->setPlaceholderText(QString::fromUtf8("Nhắc mình điều gì? (vd: Uống nước)"));
+    m_labelEdit->setPlaceholderText(QString::fromUtf8("Nhắc mình điều gì? (mặc định: uống ngụm nước)"));
     m_labelEdit->setMaxLength(60);
     schedLayout->addWidget(m_labelEdit);
 
@@ -258,6 +258,7 @@ void SchedulerWindow::setupUI() {
         m_modeTabs->updateGeometry();
     });
     m_modeTabs->widget(1)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    m_modeTabs->setCurrentIndex(1);   // countdown (default 5 minutes) is the common case
 
     m_soundCheck = new QCheckBox(QString::fromUtf8("Mèo kêu meo meo khi đến giờ"), schedGroup);
     m_soundCheck->setChecked(true);
@@ -274,7 +275,7 @@ void SchedulerWindow::setupUI() {
     m_previewMovie = new QMovie(this);
     m_mediaEdit = new QLineEdit(schedGroup);
     m_mediaEdit->setReadOnly(true);
-    m_mediaEdit->setPlaceholderText("Mèo khổng lồ mặc định");
+    m_mediaEdit->setPlaceholderText("Mèo thật (mặc định)");
     mediaLayout->addWidget(m_mediaEdit, 1);
 
     auto* chooseMediaBtn = new QPushButton("Chọn ảnh/GIF", schedGroup);
@@ -629,7 +630,7 @@ void SchedulerWindow::updateStatus() {
 }
 
 QString SchedulerWindow::mediaLabel(const QString& mediaPath) const {
-    if (mediaPath.trimmed().isEmpty()) return QStringLiteral("GIF mặc định");
+    if (mediaPath.trimmed().isEmpty()) return QStringLiteral("Mèo thật");
     const QFileInfo info(mediaPath);
     static const QRegularExpression hashPrefix("^[0-9a-f]{8}_");
     const QString name = QString(info.fileName()).remove(hashPrefix);
@@ -639,7 +640,9 @@ QString SchedulerWindow::mediaLabel(const QString& mediaPath) const {
 void SchedulerWindow::triggerCat(int dueCount, const QString& mediaPath, bool sound, const QString& label) {
     m_catWindow->showCat(mediaPath, sound, dueCount == 1 ? label : QString());
     const QString message = dueCount == 1
-        ? QStringLiteral("Đến giờ: %1").arg(label.isEmpty() ? mediaLabel(mediaPath) : label)
+        ? (!label.isEmpty() ? QStringLiteral("Đến giờ: %1").arg(label)
+           : !mediaPath.isEmpty() ? QStringLiteral("Đến giờ: %1").arg(mediaLabel(mediaPath))
+           : QStringLiteral("Nghỉ 5 phút, uống miếng nước nhé!"))
         : QStringLiteral("%1 lịch hẹn vừa đến giờ!").arg(dueCount);
     emit alarmTriggered(message);
 }

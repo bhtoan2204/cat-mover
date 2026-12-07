@@ -3,6 +3,11 @@
     <qresource prefix="/">
         <file alias="cat.gif">../nyan-cat.gif</file>
         <file alias="meow.wav">meow.wav</file>
+        <file alias="cats/cat1.jpg">cats/cat1.jpg</file>
+        <file alias="cats/cat2.jpg">cats/cat2.jpg</file>
+        <file alias="cats/cat3.jpg">cats/cat3.jpg</file>
+        <file alias="cats/cat4.jpg">cats/cat4.jpg</file>
+        <file alias="cats/cat5.jpg">cats/cat5.jpg</file>
         <file alias="arrow-down.png">arrow-down.png</file>
     </qresource>
 </RCC>
