@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Cat Mover
+Name=Cam
 GenericName=Cat Alarm
 Comment=Hẹn giờ cùng mèo — mèo khổng lồ nhắc bạn nghỉ ngơi
-Exec=DesktopCat
+Exec=Cam
 Icon=cat-mover
 Terminal=false
 Categories=Utility;Clock;

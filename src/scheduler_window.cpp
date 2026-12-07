@@ -149,7 +149,7 @@ void setAutostart(bool enabled) {
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        f.write(("[Desktop Entry]\nType=Application\nName=Cat Mover\n""Comment=Hẹn giờ cùng mèo\nExec=\"" + exe + "\" --background\n""Icon=cat-mover\nX-GNOME-Autostart-enabled=true\n").toUtf8());
+        f.write(("[Desktop Entry]\nType=Application\nName=Cam\n""Comment=Hẹn giờ cùng mèo\nExec=\"" + exe + "\" --background\n""Icon=cat-mover\nX-GNOME-Autostart-enabled=true\n").toUtf8());
     }
 #elif defined(Q_OS_WIN)
     QSettings run("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", QSettings::NativeFormat);
@@ -162,7 +162,7 @@ void setAutostart(bool enabled) {
 }  // namespace
 
 void SchedulerWindow::setupUI() {
-    setWindowTitle("Cat Mover — Hẹn giờ cùng mèo");
+    setWindowTitle("Cam — Hẹn giờ cùng mèo");
     setWindowIcon(QIcon(CatArt::icon(256)));
     setMinimumWidth(460);
     setStyleSheet(kStyleSheet);
@@ -184,7 +184,7 @@ void SchedulerWindow::setupUI() {
     logo->setPixmap(CatArt::icon(72));
     headerLayout->addWidget(logo);
     auto* titles = new QVBoxLayout();
-    auto* title = new QLabel("Cat Mover", header);
+    auto* title = new QLabel("Cam", header);
     title->setObjectName("appTitle");
     auto* subtitle = new QLabel(QString::fromUtf8("Hẹn giờ để mèo nhắc bạn nghỉ ngơi"), header);
     subtitle->setObjectName("appSubtitle");

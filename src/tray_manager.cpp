@@ -13,7 +13,7 @@ TrayManager::TrayManager(SchedulerWindow* window, QObject* parent)
     if (!QSystemTrayIcon::isSystemTrayAvailable()) return;
 
     m_tray = new QSystemTrayIcon(catIcon(), this);
-    m_tray->setToolTip("Cat Mover — chạy ngầm");
+    m_tray->setToolTip("Cam — chạy ngầm");
 
     m_menu = new QMenu(m_window);
     auto* toggle = m_menu->addAction("Hiện / Ẩn cửa sổ");
@@ -29,7 +29,7 @@ TrayManager::TrayManager(SchedulerWindow* window, QObject* parent)
 
     if (QSystemTrayIcon::supportsMessages()) {
         m_tray->showMessage(
-            "Cat Mover", "Ứng dụng có thể chạy ngầm. Nhấp biểu tượng để hiện/ẩn.",
+            "Cam", "Ứng dụng có thể chạy ngầm. Nhấp biểu tượng để hiện/ẩn.",
             QSystemTrayIcon::Information, 3000);
     }
 }
@@ -40,7 +40,7 @@ bool TrayManager::isAvailable() const {
 
 void TrayManager::notify(const QString& message) {
     if (m_tray && QSystemTrayIcon::supportsMessages()) {
-        m_tray->showMessage("Cat Mover", message, QSystemTrayIcon::Information, 4000);
+        m_tray->showMessage("Cam", message, QSystemTrayIcon::Information, 4000);
         return;
     }
 

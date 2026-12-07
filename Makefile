@@ -26,7 +26,7 @@ test: build
 	ctest --test-dir "$(BUILD_DIR)" --output-on-failure
 
 run: build
-	./"$(BUILD_DIR)"/DesktopCat
+	./"$(BUILD_DIR)"/Cam
 
 package: build
 	cmake --build "$(BUILD_DIR)" --target package

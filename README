@@ -1,4 +1,4 @@
-# Cat Mover
+# Cam (Cat Mover)
 
 Ứng dụng hẹn giờ desktop viết bằng C++17 và Qt 6. Khi đến giờ, Nyan Cat xuất hiện và chạy ngang phần dưới màn hình trong 10 giây. Lịch hẹn được lưu bằng `QSettings`, nên vẫn còn sau khi khởi động lại ứng dụng.
 
@@ -43,7 +43,7 @@ Hoặc dùng CMake trực tiếp:
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DUSE_CUDA=OFF
 cmake --build build --parallel
-./build/DesktopCat
+./build/Cam
 ```
 
 Nếu CMake báo không tìm thấy `Qt6Config.cmake` hoặc `Qt6Widgets`, nghĩa là máy chưa có Qt 6 development files hoặc CMake chưa biết đường dẫn Qt. Cách sửa phổ biến nhất trên Ubuntu/Debian là:
@@ -84,7 +84,7 @@ Cần NVIDIA driver và CUDA Toolkit tương thích:
 
 ```bash
 make build-cuda
-./build-cuda/DesktopCat
+./build-cuda/Cam
 ```
 
 Nếu CMake không tự chọn đúng kiến trúc GPU, truyền kiến trúc phù hợp, ví dụ:
@@ -124,12 +124,12 @@ make package        # tạo file .deb trong thư mục build
 sudo apt install ./build/cat-mover_*_amd64.deb
 ```
 
-Sau khi cài, tìm **Cat Mover** trong menu ứng dụng. Gỡ bằng `sudo apt remove cat-mover`.
+Sau khi cài, tìm **Cam** trong menu ứng dụng. Gỡ bằng `sudo apt remove cat-mover`.
 
 ## Setup.exe cho Windows (GitHub Actions)
 
-Workflow `.github/workflows/windows.yml` chạy trên mỗi push/PR và khi bấm "Run workflow": cài Qt 6.8 (kèm Multimedia), build, chạy test, rồi tạo `CatMover-Setup-<version>.exe` bằng NSIS.
-- Tải file ở tab **Actions** → lần chạy → mục **Artifacts** → `CatMover-Setup`.
+Workflow `.github/workflows/windows.yml` chạy trên mỗi push/PR và khi bấm "Run workflow": cài Qt 6.8 build, chạy test, rồi tạo `Cam-Setup-<version>.exe` bằng NSIS.
+- Tải file ở tab **Actions** → lần chạy → mục **Artifacts** → `Cam-Setup`.
 - Đẩy tag dạng `v1.1.0` thì installer được đính kèm vào **Releases**.
 
 Build tay trên Windows: cấu hình bằng CMake như trên rồi chạy `cpack` (cần NSIS).
