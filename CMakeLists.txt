@@ -88,10 +88,15 @@ endif()
 install(TARGETS DesktopCat RUNTIME DESTINATION bin)
 
 if(WIN32)
+    # App-local VC++ runtime DLLs (~1 MB) instead of the 25 MB vc_redist.x64.exe installer.
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION bin)
+    set(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
+    include(InstallRequiredSystemLibraries)
+
     # Bundle Qt DLLs/plugins next to the exe (windeployqt) so the installer is self-contained.
     qt_generate_deploy_app_script(TARGET DesktopCat OUTPUT_SCRIPT DEPLOY_SCRIPT
         NO_UNSUPPORTED_PLATFORM_ERROR NO_TRANSLATIONS
-        DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler
+        DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler --no-compiler-runtime
             --skip-plugin-types generic,networkinformation,tls,iconengines
             --exclude-plugins qsvg,qico)
     install(SCRIPT ${DEPLOY_SCRIPT})
