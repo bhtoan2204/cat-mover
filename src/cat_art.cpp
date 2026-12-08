@@ -5,9 +5,10 @@
 #include <algorithm>
 
 namespace {
-void fitText(QPainter& p, const QRectF& rect, const QString& text, int maxPx, bool bold) {
+void fitText(QPainter& p, const QRectF& rect, const QString& text, int maxPx, bool bold, bool italic) {
     QFont f = p.font();
     f.setBold(bold);
+    f.setItalic(italic);
     int px = maxPx;
     for (; px > 10; px -= 2) {
         f.setPixelSize(px);
@@ -73,9 +74,9 @@ void drawSign(QPainter& p, const QRectF& board, const QString& title, const QStr
     const QRectF titleRect(textLeft, board.top() + board.height() * 0.10, textWidth, board.height() * 0.45);
     const QRectF subRect(textLeft, board.top() + board.height() * 0.58, textWidth, board.height() * 0.30);
     p.setPen(style.title);
-    fitText(p, titleRect, title, int(board.height() * 0.42), style.bold);
+    fitText(p, titleRect, title, int(board.height() * 0.42), style.bold, style.italic);
     p.setPen(style.subtitle);
-    fitText(p, subRect, subtitle, int(board.height() * 0.2), false);
+    fitText(p, subRect, subtitle, int(board.height() * 0.2), false, style.italic);
     p.restore();
 }
 

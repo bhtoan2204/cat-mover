@@ -1,15 +1,34 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QIcon>
+#include <QPalette>
+#include <QStyleFactory>
 #include "cat_art.h"
 #include "scheduler_window.h"
 #include "tray_manager.h"
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
+    // Always use our own light pastel look, even when Windows is in dark mode
+    // (otherwise native dark widgets mix with the pink styling and become unreadable).
+    app.setStyle(QStyleFactory::create("Fusion"));
+    QPalette pal;
+    pal.setColor(QPalette::Window, QColor("#FFF5F9"));
+    pal.setColor(QPalette::WindowText, QColor("#5B3A4B"));
+    pal.setColor(QPalette::Base, QColor("#FFFFFF"));
+    pal.setColor(QPalette::AlternateBase, QColor("#FFF3F8"));
+    pal.setColor(QPalette::Text, QColor("#5B3A4B"));
+    pal.setColor(QPalette::Button, QColor("#FFE8F1"));
+    pal.setColor(QPalette::ButtonText, QColor("#C2417A"));
+    pal.setColor(QPalette::Highlight, QColor("#FF7EB6"));
+    pal.setColor(QPalette::HighlightedText, Qt::white);
+    pal.setColor(QPalette::ToolTipBase, QColor("#FFFFFF"));
+    pal.setColor(QPalette::ToolTipText, QColor("#5B3A4B"));
+    app.setPalette(pal);
+
     app.setOrganizationName("Cat Mover");
     app.setApplicationName("Cat Mover");
-    app.setApplicationVersion("1.2.0");
+    app.setApplicationVersion("1.2.1");
     // Name shown to the user. (Organization/application names above stay as they are so
     // saved alarms keep loading from the same settings location.)
     app.setApplicationDisplayName("Cam");

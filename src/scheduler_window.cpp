@@ -19,6 +19,9 @@
 #include <QRegularExpression>
 #include <QUrl>
 #include <QFrame>
+#include <QScrollArea>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QGraphicsDropShadowEffect>
 #include <QIcon>
 #include <QStandardPaths>
@@ -50,6 +53,14 @@ SchedulerWindow::SchedulerWindow(QWidget* parent)
     QSettings settings;
     const QByteArray geometry = settings.value(kWindowGeometryKey).toByteArray();
     if (!geometry.isEmpty()) restoreGeometry(geometry);
+    {   // keep the window inside the available screen area (small / changed monitors)
+        const QScreen* scr = screen() ? screen() : QGuiApplication::primaryScreen();
+        if (scr) {
+            const QRect av = scr->availableGeometry();
+            resize(qMin(width(), av.width() - 20), qMin(height(), av.height() - 60));
+            if (!av.intersects(frameGeometry())) move(av.topLeft() + QPoint(20, 20));
+        }
+    }
 
     connect(m_catWindow, &CatWindow::snoozeRequested, this,
             [this](const QString& media, bool sound, const QString& label, int minutes) {
@@ -78,7 +89,21 @@ void SchedulerWindow::setCloseToTrayEnabled(bool enabled) {
 
 namespace {
 const char* kStyleSheet = R"(
-QMainWindow, QWidget#root { background: #FFF5F9; }
+QMainWindow, QDialog, QWidget#root, QWidget#buttonBar { background: #FFF5F9; }
+QScrollArea#mainScroll, QScrollArea#settingsScroll { background: #FFF5F9; border: none; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar::handle:vertical { background: #FFC2DA; border-radius: 4px; min-height: 30px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+QComboBox { background: #FFF8FB; border: 1.5px solid #FFD0E2; border-radius: 12px; padding: 7px 12px; color: #5B3A4B; }
+QComboBox:hover, QComboBox:focus { border-color: #FF6FA5; }
+QComboBox::drop-down { border: none; width: 26px; }
+QComboBox::down-arrow { image: url(:/arrow-down.png); width: 14px; height: 14px; }
+QComboBox QAbstractItemView { background: white; color: #5B3A4B; border: 1px solid #FFD0E2;
+  selection-background-color: #FFD6E7; selection-color: #8E2A57; outline: 0; }
+QSlider::groove:horizontal { height: 6px; background: #FFD6E7; border-radius: 3px; }
+QSlider::sub-page:horizontal { background: #FF7EB6; border-radius: 3px; }
+QSlider::handle:horizontal { width: 18px; height: 18px; margin: -6px 0; border-radius: 9px; background: white; border: 2px solid #FF7EB6; }
 QWidget { font-family: "Segoe UI", "Noto Sans", "Inter", "Helvetica Neue", sans-serif; font-size: 14px; color: #5B3A4B; }
 QFrame#header { border-radius: 24px;
   background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #FF9EC7, stop:1 #B9A6FF); }
@@ -180,13 +205,19 @@ void setAutostart(bool enabled) {
 void SchedulerWindow::setupUI() {
     setWindowTitle("Cam — Hẹn giờ cùng mèo");
     setWindowIcon(QIcon(CatArt::icon(256)));
-    setMinimumWidth(460);
+    setMinimumSize(340, 360);
     setStyleSheet(kStyleSheet);
     setAcceptDrops(true);
 
     auto* central = new QWidget(this);
     central->setObjectName("root");
-    setCentralWidget(central);
+    auto* scroll = new QScrollArea(this);
+    scroll->setObjectName("mainScroll");
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(central);
+    setCentralWidget(scroll);
 
     auto* mainLayout = new QVBoxLayout(central);
     mainLayout->setSpacing(14);

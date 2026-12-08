@@ -52,6 +52,7 @@ CatArt::SignStyle AppSettings::signStyle() const {
     CatArt::SignStyle st;
     st.fontFamily = fontFamily;
     st.bold = bold;
+    st.italic = italic;
     st.title = titleColor;
     st.subtitle = subtitleColor;
     st.background = backgroundColor;
@@ -71,6 +72,7 @@ AppSettings AppSettings::load() {
     s.signSubtitle = q.value("sign/subtitle", d.signSubtitle).toString();
     s.fontFamily = q.value("sign/fontFamily").toString();
     s.bold = q.value("sign/bold", true).toBool();
+    s.italic = q.value("sign/italic", false).toBool();
     s.corner = std::clamp(q.value("sign/corner", d.corner).toInt(), 0, 2);
     s.preset = std::clamp(q.value("sign/preset", 0).toInt(), 0, kPresetCount - 1);
     s.titleColor = readColor(q, "sign/titleColor", d.titleColor);
@@ -89,6 +91,7 @@ void AppSettings::save() const {
     q.setValue("sign/subtitle", signSubtitle);
     q.setValue("sign/fontFamily", fontFamily);
     q.setValue("sign/bold", bold);
+    q.setValue("sign/italic", italic);
     q.setValue("sign/corner", corner);
     q.setValue("sign/preset", preset);
     q.setValue("sign/titleColor", titleColor.name());

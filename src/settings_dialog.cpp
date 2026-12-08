@@ -13,7 +13,12 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QFontDatabase>
+#include <QGuiApplication>
 #include <QLineEdit>
+#include <QScreen>
+#include <QScrollArea>
+#include <QApplication>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
@@ -78,10 +83,28 @@ void setSwatch(QPushButton* b, const QColor& c) {
 SettingsDialog::SettingsDialog(QWidget* parent)
     : QDialog(parent), m_cfg(AppSettings::load()) {
     setWindowTitle(QString::fromUtf8("Cam — Tuỳ chỉnh"));
-    setMinimumWidth(500);
     m_player = new MeowPlayer(this);
 
-    auto* root = new QVBoxLayout(this);
+    // Fit the screen: never taller/wider than the available area; the cards scroll.
+    const QScreen* scr = parent && parent->screen() ? parent->screen() : QGuiApplication::primaryScreen();
+    const QSize avail = scr ? scr->availableGeometry().size() : QSize(800, 600);
+    setMinimumSize(300, 280);
+    resize(qMin(560, avail.width() - 24), qMin(760, avail.height() - 60));
+
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+    auto* scroll = new QScrollArea(this);
+    scroll->setObjectName("settingsScroll");
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* content = new QWidget();
+    content->setObjectName("root");
+    scroll->setWidget(content);
+    outer->addWidget(scroll, 1);
+
+    auto* root = new QVBoxLayout(content);
     root->setContentsMargins(16, 16, 16, 12);
     root->setSpacing(12);
 
@@ -99,17 +122,21 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     m_subtitleEdit->setMaxLength(80);
     look->addLayout(labeled(QString::fromUtf8("Dòng phụ"), m_subtitleEdit, lookParent));
 
-    m_systemFont = new QCheckBox(QString::fromUtf8("Dùng font mặc định của hệ thống"), lookParent);
-    look->addWidget(m_systemFont);
     m_fontBox = new QFontComboBox(lookParent);
+    m_fontBox->setFontFilters(QFontComboBox::ScalableFonts);
+    m_fontBox->setWritingSystem(QFontDatabase::Vietnamese);
+    m_fontBox->setMaxVisibleItems(12);
+    m_fontBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_fontBox->setMinimumContentsLength(10);
+    look->addLayout(labeled(QString::fromUtf8("Font chữ"), m_fontBox, lookParent));
     m_boldCheck = new QCheckBox(QString::fromUtf8("In đậm"), lookParent);
-    auto* fontRow = new QHBoxLayout();
-    auto* fontLabel = new QLabel(QString::fromUtf8("Font chữ"), lookParent);
-    fontLabel->setMinimumWidth(92);
-    fontRow->addWidget(fontLabel);
-    fontRow->addWidget(m_fontBox, 1);
-    fontRow->addWidget(m_boldCheck);
-    look->addLayout(fontRow);
+    m_italicCheck = new QCheckBox(QString::fromUtf8("In nghiêng"), lookParent);
+    auto* styleRow = new QHBoxLayout();
+    styleRow->addSpacing(92 + styleRow->spacing());
+    styleRow->addWidget(m_boldCheck);
+    styleRow->addWidget(m_italicCheck);
+    styleRow->addStretch(1);
+    look->addLayout(styleRow);
 
     m_presetBox = new QComboBox(lookParent);
     m_presetBox->addItems(AppSettings::presetNames());
@@ -187,21 +214,36 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
     // ── Buttons ────────────────────────────────────────────────────────────
     auto* buttons = new QHBoxLayout();
-    auto* reset = new QPushButton(QString::fromUtf8("Khôi phục mặc định"), this);
+    auto* reset = new QPushButton(QString::fromUtf8("Khôi phục"), this);
     reset->setObjectName("danger");
-    auto* preview = new QPushButton(QString::fromUtf8("Xem thử trên màn hình"), this);
+    auto* preview = new QPushButton(QString::fromUtf8("Xem thử"), this);
     auto* close = new QPushButton(QString::fromUtf8("Xong"), this);
     close->setObjectName("primary");
+    reset->setToolTip(QString::fromUtf8("Khôi phục cài đặt mặc định"));
+    preview->setToolTip(QString::fromUtf8("Xem thử trên màn hình"));
     buttons->addWidget(reset);
     buttons->addStretch(1);
     buttons->addWidget(preview);
     buttons->addWidget(close);
-    root->addLayout(buttons);
+    root->addStretch(1);
+    auto* bar = new QWidget(this);
+    bar->setObjectName("buttonBar");
+    auto* barLayout = new QHBoxLayout(bar);
+    barLayout->setContentsMargins(16, 10, 16, 12);
+    barLayout->setSpacing(8);
+    while (buttons->count() > 0) {
+        QLayoutItem* it = buttons->takeAt(0);
+        if (QWidget* w = it->widget()) barLayout->addWidget(w);
+        else if (it->spacerItem()) barLayout->addStretch(1);
+        delete it;
+    }
+    delete buttons;
+    outer->addWidget(bar);
 
     // ── Wiring ─────────────────────────────────────────────────────────────
     connect(m_titleEdit, &QLineEdit::textEdited, this, [this]() { changed(); });
     connect(m_subtitleEdit, &QLineEdit::textEdited, this, [this]() { changed(); });
-    connect(m_systemFont, &QCheckBox::toggled, this, [this]() { changed(); });
+    connect(m_italicCheck, &QCheckBox::toggled, this, [this]() { changed(); });
     connect(m_fontBox, &QFontComboBox::currentFontChanged, this, [this]() { changed(); });
     connect(m_boldCheck, &QCheckBox::toggled, this, [this]() { changed(); });
     connect(m_cornerBox, &QComboBox::currentIndexChanged, this, [this]() { changed(); });
@@ -247,10 +289,10 @@ void SettingsDialog::applyToControls() {
     m_loading = true;
     m_titleEdit->setText(m_cfg.signTitle);
     m_subtitleEdit->setText(m_cfg.signSubtitle);
-    m_systemFont->setChecked(m_cfg.fontFamily.isEmpty());
-    if (!m_cfg.fontFamily.isEmpty()) m_fontBox->setCurrentFont(QFont(m_cfg.fontFamily));
-    m_fontBox->setEnabled(!m_cfg.fontFamily.isEmpty());
+    m_fontBox->setCurrentFont(QFont(m_cfg.fontFamily.isEmpty() ? QApplication::font().family()
+                                                              : m_cfg.fontFamily));
     m_boldCheck->setChecked(m_cfg.bold);
+    m_italicCheck->setChecked(m_cfg.italic);
     m_presetBox->setCurrentIndex(m_cfg.preset);
     m_cornerBox->setCurrentIndex(m_cfg.corner);
     m_sizeSlider->setValue(m_cfg.catSizePercent);
@@ -275,9 +317,9 @@ void SettingsDialog::changed() {
     m_cfg.signTitle = m_titleEdit->text().trimmed().isEmpty() ? AppSettings::defaults().signTitle
                                                               : m_titleEdit->text();
     m_cfg.signSubtitle = m_subtitleEdit->text();
-    m_cfg.fontFamily = m_systemFont->isChecked() ? QString() : m_fontBox->currentFont().family();
-    m_fontBox->setEnabled(!m_systemFont->isChecked());
+    m_cfg.fontFamily = m_fontBox->currentFont().family();
     m_cfg.bold = m_boldCheck->isChecked();
+    m_cfg.italic = m_italicCheck->isChecked();
     m_cfg.corner = m_cornerBox->currentIndex();
     m_cfg.catSizePercent = m_sizeSlider->value();
     m_cfg.volumePercent = m_volumeSlider->value();

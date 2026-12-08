@@ -15,6 +15,7 @@ struct AppSettings {
     QString signSubtitle;
     QString fontFamily;                // empty = system default
     bool    bold = true;
+    bool    italic = false;
     QColor  titleColor, subtitleColor, backgroundColor, accentColor;
     int     corner = 2;                // 0 square, 1 medium, 2 round
     int     preset = 0;                // last chosen preset (informational)

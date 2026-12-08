@@ -10,6 +10,11 @@
 #include <QDateTime>
 #include <QFile>
 #include <QLineEdit>
+#include <QFontComboBox>
+#include <QScrollArea>
+#include <QScreen>
+#include <QGuiApplication>
+#include "settings_dialog.h"
 #include <QMetaObject>
 #include <QStandardPaths>
 #include <QUrl>
@@ -51,6 +56,7 @@ private slots:
     void volumeScalesWavSamples();
     void settingsRoundTrip();
     void downloadsGifFromWebLink();
+    void settingsDialogFitsScreenAndFontIsChoosable();
 
 private:
     QTemporaryDir m_settingsDirectory;
@@ -274,6 +280,34 @@ void SchedulerTests::downloadsGifFromWebLink() {
     QVERIFY(QMovie(mediaEdit->text()).isValid());
     QCOMPARE(QFileInfo(mediaEdit->text()).size(), qint64(body.size()));
     QStandardPaths::setTestModeEnabled(false);
+}
+
+void SchedulerTests::settingsDialogFitsScreenAndFontIsChoosable() {
+    const QRect av = QGuiApplication::primaryScreen()->availableGeometry();
+    SettingsDialog dialog;
+    dialog.show();
+    QVERIFY(dialog.height() <= av.height());
+    QVERIFY(dialog.width() <= av.width());
+    QVERIFY(dialog.findChild<QScrollArea*>() != nullptr);   // content scrolls instead of overflowing
+
+    auto* fonts = dialog.findChild<QFontComboBox*>();
+    QVERIFY(fonts);
+    QVERIFY(fonts->isEnabled());
+    QVERIFY(fonts->count() > 1);
+
+    SchedulerWindow window;
+    window.show();
+    QVERIFY(window.height() <= av.height());
+    QVERIFY(window.width() <= av.width());
+
+    AppSettings s = AppSettings::defaults();
+    s.italic = true;
+    s.fontFamily = "DejaVu Serif";
+    s.save();
+    const AppSettings back = AppSettings::load();
+    QVERIFY(back.italic);
+    QCOMPARE(back.fontFamily, QString("DejaVu Serif"));
+    QVERIFY(back.signStyle().italic);
 }
 
 QTEST_MAIN(SchedulerTests)

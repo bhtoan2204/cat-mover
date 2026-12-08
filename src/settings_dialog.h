@@ -4,6 +4,7 @@
 
 class MeowPlayer;
 class QCheckBox;
+class QScrollArea;
 class QComboBox;
 class QFontComboBox;
 class QLabel;
@@ -38,9 +39,9 @@ private:
     SignPreview* m_preview = nullptr;
     QLineEdit* m_titleEdit = nullptr;
     QLineEdit* m_subtitleEdit = nullptr;
-    QCheckBox* m_systemFont = nullptr;
     QFontComboBox* m_fontBox = nullptr;
     QCheckBox* m_boldCheck = nullptr;
+    QCheckBox* m_italicCheck = nullptr;
     QComboBox* m_presetBox = nullptr;
     QComboBox* m_cornerBox = nullptr;
     QPushButton* m_titleColorBtn = nullptr;

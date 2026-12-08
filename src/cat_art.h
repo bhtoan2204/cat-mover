@@ -11,6 +11,7 @@ namespace CatArt {
 struct SignStyle {
     QString fontFamily;                       // empty = system default
     bool    bold       = true;
+    bool    italic     = false;
     QColor  title      = QColor("#1479C9");
     QColor  subtitle   = QColor("#4A6B80");
     QColor  background = QColor("#FFFFFF");
