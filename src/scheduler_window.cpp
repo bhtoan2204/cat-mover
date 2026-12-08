@@ -1,12 +1,18 @@
 #include "scheduler_window.h"
 #include "cat_window.h"
 #include "cat_art.h"
+#include "settings_dialog.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <memory>
+#include <QBuffer>
 #include <QCryptographicHash>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QImageReader>
 #include <QMimeData>
 #include <QMovie>
@@ -77,6 +83,8 @@ QWidget { font-family: "Segoe UI", "Noto Sans", "Inter", "Helvetica Neue", sans-
 QFrame#header { border-radius: 24px;
   background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #FF9EC7, stop:1 #B9A6FF); }
 QFrame#header QLabel { background: transparent; color: white; }
+QPushButton#headerBtn { background: rgba(255,255,255,70); color: white; border: 1px solid rgba(255,255,255,140); }
+QPushButton#headerBtn:hover { background: rgba(255,255,255,120); }
 QLabel#appTitle { font-size: 26px; font-weight: 800; }
 QLabel#appSubtitle { font-size: 13px; }
 QFrame#card { background: white; border-radius: 22px; border: 1px solid #FFE0EC; }
@@ -197,9 +205,15 @@ void SchedulerWindow::setupUI() {
     title->setObjectName("appTitle");
     auto* subtitle = new QLabel(QString::fromUtf8("Nghỉ 5 phút, uống miếng nước, mèo nhắc bạn nhé"), header);
     subtitle->setObjectName("appSubtitle");
+    subtitle->setWordWrap(true);
     titles->addWidget(title);
     titles->addWidget(subtitle);
     headerLayout->addLayout(titles, 1);
+    auto* settingsBtn = new QPushButton(QString::fromUtf8("Tuỳ chỉnh"), header);
+    settingsBtn->setObjectName("headerBtn");
+    settingsBtn->setCursor(Qt::PointingHandCursor);
+    connect(settingsBtn, &QPushButton::clicked, this, &SchedulerWindow::openSettings);
+    headerLayout->addWidget(settingsBtn);
     mainLayout->addWidget(header);
 
     // ── New alarm card ─────────────────────────────────────────────────────
@@ -286,6 +300,18 @@ void SchedulerWindow::setupUI() {
     connect(clearMediaBtn, &QPushButton::clicked, this, &SchedulerWindow::clearMedia);
     mediaLayout->addWidget(clearMediaBtn);
     schedLayout->addLayout(mediaLayout);
+
+    auto* urlLayout = new QHBoxLayout();
+    m_urlEdit = new QLineEdit(schedGroup);
+    m_urlEdit->setPlaceholderText(QString::fromUtf8("Hoặc dán link ảnh/GIF từ web (https://...)"));
+    m_urlEdit->setClearButtonEnabled(true);
+    urlLayout->addWidget(m_urlEdit, 1);
+    m_urlButton = new QPushButton(QString::fromUtf8("Tải link"), schedGroup);
+    urlLayout->addWidget(m_urlButton);
+    schedLayout->addLayout(urlLayout);
+    auto startDownload = [this]() { downloadMedia(QUrl::fromUserInput(m_urlEdit->text().trimmed())); };
+    connect(m_urlButton, &QPushButton::clicked, this, startDownload);
+    connect(m_urlEdit, &QLineEdit::returnPressed, this, startDownload);
 
     auto* addBtn = new QPushButton(QString::fromUtf8("+  Thêm lịch hẹn"), schedGroup);
     addBtn->setObjectName("primary");
@@ -405,20 +431,38 @@ bool SchedulerWindow::importMedia(const QString& sourcePath) {
         QMessageBox::warning(this, "Lỗi", "File quá lớn (tối đa 50 MB).");
         return false;
     }
-
     QFile source(sourcePath);
     if (!source.open(QIODevice::ReadOnly)) {
         QMessageBox::warning(this, "Lỗi", "Không đọc được file đã chọn.");
         return false;
     }
-    const QByteArray data = source.readAll();
+    return importMediaBytes(source.readAll(), info.fileName());
+}
+
+bool SchedulerWindow::importMediaBytes(const QByteArray& data, const QString& suggestedName) {
+    QBuffer buffer;
+    buffer.setData(data);
+    buffer.open(QIODevice::ReadOnly);
+    QImageReader reader(&buffer);
+    const QByteArray format = reader.format();
+    if (!reader.canRead() || format.isEmpty()) {
+        QMessageBox::warning(this, "Lỗi", "Nội dung này không phải ảnh hoặc GIF hợp lệ.");
+        return false;
+    }
+
+    // Name the copy "<hash>_<name>.<ext>" (extension from the real image format).
+    QString name = QFileInfo(suggestedName).fileName();
+    if (name.isEmpty()) name = "web-image";
+    if (QFileInfo(name).suffix().compare(QString::fromLatin1(format), Qt::CaseInsensitive) != 0) {
+        name = QFileInfo(name).completeBaseName() + "." + QString::fromLatin1(format).toLower();
+    }
     const QString hash = QString::fromLatin1(
         QCryptographicHash::hash(data, QCryptographicHash::Sha1).toHex().left(8));
 
     // Keep our own copy so the alarm still works if the original is moved or deleted.
     const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/media";
     QDir().mkpath(dirPath);
-    const QString target = dirPath + "/" + hash + "_" + info.fileName();
+    const QString target = dirPath + "/" + hash + "_" + name;
     if (!QFileInfo::exists(target)) {
         QFile out(target);
         if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size()) {
@@ -429,6 +473,69 @@ bool SchedulerWindow::importMedia(const QString& sourcePath) {
     m_mediaEdit->setText(target);
     updatePreview();
     return true;
+}
+
+void SchedulerWindow::setDownloadBusy(bool busy) {
+    m_urlButton->setEnabled(!busy);
+    m_urlEdit->setEnabled(!busy);
+    m_urlButton->setText(busy ? QString::fromUtf8("Đang tải...") : QString::fromUtf8("Tải link"));
+}
+
+void SchedulerWindow::downloadMedia(const QUrl& url) {
+    constexpr qint64 kMaxMediaBytes = 50LL * 1024 * 1024;
+    const QString scheme = url.scheme().toLower();
+    if (!url.isValid() || (scheme != "http" && scheme != "https")) {
+        QMessageBox::warning(this, "Lỗi", "Link không hợp lệ. Hãy dán link bắt đầu bằng http:// hoặc https://");
+        return;
+    }
+    if (m_download) return;   // one download at a time
+    if (!m_nam) m_nam = new QNetworkAccessManager(this);
+
+    QNetworkRequest request(url);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setTransferTimeout(30000);
+    request.setHeader(QNetworkRequest::UserAgentHeader, "Cam/1.2 (desktop cat alarm)");
+    m_download = m_nam->get(request);
+    setDownloadBusy(true);
+
+    QNetworkReply* reply = m_download;
+    auto tooBig = std::make_shared<bool>(false);
+    connect(reply, &QNetworkReply::downloadProgress, this, [reply, tooBig](qint64 got, qint64 total) {
+        if (got > kMaxMediaBytes || total > kMaxMediaBytes) {
+            *tooBig = true;
+            reply->abort();
+        }
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, tooBig, url]() {
+        m_download = nullptr;
+        setDownloadBusy(false);
+        reply->deleteLater();
+        if (*tooBig) {
+            QMessageBox::warning(this, "Lỗi", "Ảnh quá lớn (tối đa 50 MB).");
+            return;
+        }
+        if (reply->error() != QNetworkReply::NoError) {
+            QMessageBox::warning(this, "Lỗi", "Không tải được link: " + reply->errorString());
+            return;
+        }
+        if (importMediaBytes(reply->readAll(), url.fileName())) m_urlEdit->clear();
+    });
+}
+
+void SchedulerWindow::openSettings() {
+    if (m_settingsDialog) {
+        m_settingsDialog->raise();
+        m_settingsDialog->activateWindow();
+        return;
+    }
+    m_settingsDialog = new SettingsDialog(this);
+    m_settingsDialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(m_settingsDialog, &QObject::destroyed, this, [this]() { m_settingsDialog = nullptr; });
+    // Non-modal on purpose: the full-screen preview must stay clickable.
+    connect(m_settingsDialog, &SettingsDialog::previewRequested, this, [this]() {
+        triggerCat(1, QString(), true, QString());
+    });
+    m_settingsDialog->show();
 }
 
 void SchedulerWindow::updatePreview() {
@@ -460,7 +567,10 @@ void SchedulerWindow::dragEnterEvent(QDragEnterEvent* event) {
 
 void SchedulerWindow::dropEvent(QDropEvent* event) {
     for (const QUrl& url : event->mimeData()->urls()) {
-        if (url.isLocalFile() && importMedia(url.toLocalFile())) {
+        if (url.isLocalFile()) {
+            if (importMedia(url.toLocalFile())) { event->acceptProposedAction(); return; }
+        } else if (url.scheme().startsWith("http")) {
+            downloadMedia(url);   // dragged a link out of a browser
             event->acceptProposedAction();
             return;
         }

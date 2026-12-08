@@ -1,6 +1,7 @@
 #include "cat_window.h"
 #include "cat_art.h"
 #include "meow_player.h"
+#include "app_settings.h"
 #include <QApplication>
 #include <QCursor>
 #include <QFileInfo>
@@ -30,8 +31,15 @@ double easeOutBack(double x) {
     return 1 + c3 * std::pow(x - 1, 3) + c1 * std::pow(x - 1, 2);
 }
 
-const char* kButtonStyle =
-    "QPushButton { border:none; border-radius:22px; padding:14px 30px; font-size:20px; font-weight:700; }""QPushButton#done { background:#2D9CE6; color:white; }""QPushButton#done:hover { background:#1479C9; }""QPushButton#snooze { background:rgba(255,255,255,235); color:#1479C9; }""QPushButton#snooze:hover { background:white; }";
+QString buttonStyle(const QColor& accent) {
+    return QStringLiteral(
+        "QPushButton { border:none; border-radius:22px; padding:14px 30px; font-size:20px; font-weight:700; }"
+        "QPushButton#done { background:%1; color:white; }"
+        "QPushButton#done:hover { background:%2; }"
+        "QPushButton#snooze { background:rgba(255,255,255,235); color:%3; }"
+        "QPushButton#snooze:hover { background:white; }")
+        .arg(accent.darker(115).name(), accent.darker(140).name(), accent.darker(130).name());
+}
 }  // namespace
 
 CatWindow::CatWindow(QWidget* parent)
@@ -52,7 +60,6 @@ CatWindow::CatWindow(QWidget* parent)
     m_snoozeButton = new QPushButton(QString::fromUtf8("Báo lại sau %1 phút").arg(kSnoozeMinutes), this);
     m_snoozeButton->setObjectName("snooze");
     for (auto* b : {m_doneButton, m_snoozeButton}) {
-        b->setStyleSheet(kButtonStyle);
         b->setCursor(Qt::PointingHandCursor);
         b->hide();
     }
@@ -115,6 +122,12 @@ void CatWindow::showCat(const QString& mediaPath, bool playSound, const QString&
     setGeometry(screen->geometry());
     m_doneButton->hide();
     m_snoozeButton->hide();
+    layoutButtons();
+
+    // Preferences are read on every alarm so changes apply immediately.
+    m_cfg = AppSettings::load();
+    m_meow->configure(m_cfg.volumePercent, m_cfg.customSoundPath);
+    for (auto* b : {m_doneButton, m_snoozeButton}) b->setStyleSheet(buttonStyle(m_cfg.accentColor));
     layoutButtons();
 
     m_lastMeowAt = -10.0;
@@ -185,7 +198,9 @@ void CatWindow::drawBackdrop(QPainter& p, double t) {
         p.drawPixmap(QRectF((width() - sz.width()) / 2, (height() - sz.height()) / 2, sz.width(), sz.height()),
                      tiny, QRectF(tiny.rect()));
         p.setOpacity(1.0);
-        p.fillRect(rect(), QColor(20, 90, 150, int(70 * a)));   // cool water tint
+        QColor tint = m_cfg.accentColor.darker(160);
+        tint.setAlpha(int(70 * a));
+        p.fillRect(rect(), tint);   // tint follows the chosen accent colour
         return;
     }
     QLinearGradient g(0, 0, width(), height());
@@ -203,7 +218,9 @@ void CatWindow::drawBubbles(QPainter& p, double t, double alpha) {
         const double x = fx * width() + std::sin(t * 1.3 + i) * radius;
         const double y = height() * (1.1 - std::fmod(t * speed + fx, 1.2));
         p.setPen(QPen(QColor(255, 255, 255, int(150 * alpha)), 2));
-        p.setBrush(QColor(143, 216, 255, int(60 * alpha)));
+        QColor bubble = m_cfg.accentColor.lighter(150);
+        bubble.setAlpha(int(60 * alpha));
+        p.setBrush(bubble);
         p.drawEllipse(QPointF(x, y), radius, radius);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(255, 255, 255, int(170 * alpha)));
@@ -245,15 +262,15 @@ void CatWindow::paintEvent(QPaintEvent*) {
     const double meowPulse = (meowAge >= 0 && meowAge < kMeowLength)
         ? std::sin(M_PI * std::min(1.0, meowAge / 0.5)) * std::exp(-meowAge * 2.0) : 0.0;
 
-    const QString title = QString::fromUtf8("NGHỈ 5 PHÚT NÀO!");
-    const QString subtitle = m_label.isEmpty()
-        ? QString::fromUtf8("Uống một ngụm nước nhé!") : m_label;
+    const QString title = m_cfg.signTitle;
+    const QString subtitle = m_label.isEmpty() ? m_cfg.signSubtitle : m_label;
 
     drawBackdrop(p, t);
     {
         const double s = 0.75 + 0.25 * easeOutBack(t / kIntroSeconds) + 0.02 * meowPulse;
-        const double aw = W * 0.8, ah = H * 0.58;
-        drawCustomCat(p, QRectF(W / 2 - aw * s / 2, H * 0.04 + ah * (1 - s) / 2, aw * s, ah * s));
+        const double sizeFactor = m_cfg.catSizePercent / 100.0;   // user "resize" setting
+        const double aw = W * 0.8 * sizeFactor, ah = H * 0.58 * sizeFactor;
+        drawCustomCat(p, QRectF(W / 2 - aw * s / 2, H * 0.04 + (H * 0.58 - ah * s) / 2, aw * s, ah * s));
     }
     drawBubbles(p, t, intro);
 
@@ -269,7 +286,7 @@ void CatWindow::paintEvent(QPaintEvent*) {
         p.translate(board.center());
         p.rotate(1.2 * std::sin(t * 2.2));
         p.translate(-board.center());
-        CatArt::drawSign(p, board, title, subtitle);
+        CatArt::drawSign(p, board, title, subtitle, m_cfg.signStyle());
         p.restore();
     }
 
@@ -288,7 +305,9 @@ void CatWindow::paintEvent(QPaintEvent*) {
         p.translate(c);
         p.rotate(left ? -8 : 8);
         p.translate(-c);
-        p.setPen(QColor(20, 121, 201, int(255 * a)));
+        QColor shadow = m_cfg.accentColor.darker(140);
+        shadow.setAlpha(int(255 * a));
+        p.setPen(shadow);
         p.drawText(r.translated(4, 4), Qt::AlignCenter, QStringLiteral("MEO!"));
         p.setPen(QColor(255, 255, 255, int(255 * a)));
         p.drawText(r, Qt::AlignCenter, QStringLiteral("MEO!"));

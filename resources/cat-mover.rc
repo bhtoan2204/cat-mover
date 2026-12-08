@@ -3,8 +3,8 @@
 IDI_ICON1 ICON "cat-mover.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,1,1,0
- PRODUCTVERSION 1,1,1,0
+ FILEVERSION 1,2,0,0
+ PRODUCTVERSION 1,2,0,0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
 BEGIN
@@ -16,8 +16,8 @@ BEGIN
             VALUE "FileDescription", "Cam - cat alarm"
             VALUE "InternalName", "Cam"
             VALUE "OriginalFilename", "Cam.exe"
-            VALUE "ProductVersion", "1.1.1"
-            VALUE "FileVersion", "1.1.1"
+            VALUE "ProductVersion", "1.2.0"
+            VALUE "FileVersion", "1.2.0"
         END
     END
     BLOCK "VarFileInfo"

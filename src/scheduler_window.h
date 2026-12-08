@@ -18,6 +18,11 @@ class QCloseEvent;
 class QDragEnterEvent;
 class QDropEvent;
 class QMovie;
+class QNetworkAccessManager;
+class QNetworkReply;
+class QPushButton;
+class QUrl;
+class SettingsDialog;
 
 class SchedulerWindow : public QMainWindow {
     Q_OBJECT
@@ -29,6 +34,10 @@ public:
 
     // Validates the image/GIF, copies it into the app data folder and selects it.
     bool importMedia(const QString& sourcePath);
+
+    // Downloads an image/GIF from a web link (http/https) into the app data folder
+    // and selects it; the user never has to save the file by hand.
+    void downloadMedia(const QUrl& url);
 
 signals:
     void alarmTriggered(const QString& message);
@@ -65,6 +74,9 @@ private:
     void updateStatus();
     QString mediaLabel(const QString& mediaPath) const;
     void updatePreview();
+    bool importMediaBytes(const QByteArray& data, const QString& suggestedName);
+    void openSettings();
+    void setDownloadBusy(bool busy);
     void triggerCat(int dueCount, const QString& mediaPath, bool sound, const QString& label);
     QDateTime selectedDateTime() const;
     void refreshCountdown();
@@ -75,6 +87,11 @@ private:
     QLineEdit*     m_labelEdit   = nullptr;
     QLabel*        m_preview     = nullptr;
     QMovie*        m_previewMovie = nullptr;
+    QLineEdit*     m_urlEdit     = nullptr;
+    QPushButton*   m_urlButton   = nullptr;
+    QNetworkAccessManager* m_nam = nullptr;
+    QNetworkReply* m_download    = nullptr;
+    SettingsDialog* m_settingsDialog = nullptr;
     QTabWidget*    m_modeTabs    = nullptr;
     QTimeEdit*     m_durationEdit = nullptr;
     QLineEdit*     m_mediaEdit   = nullptr;

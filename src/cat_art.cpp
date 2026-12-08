@@ -5,10 +5,6 @@
 #include <algorithm>
 
 namespace {
-const QColor kAccent("#35A7E8");
-const QColor kTitle("#1479C9");
-const QColor kSubtitle("#4A6B80");
-
 void fitText(QPainter& p, const QRectF& rect, const QString& text, int maxPx, bool bold) {
     QFont f = p.font();
     f.setBold(bold);
@@ -22,7 +18,7 @@ void fitText(QPainter& p, const QRectF& rect, const QString& text, int maxPx, bo
     p.drawText(rect, Qt::AlignCenter, text);
 }
 
-void drawDrop(QPainter& p, const QRectF& r) {
+void drawDrop(QPainter& p, const QRectF& r, const QColor& accent) {
     QPainterPath drop;
     const double cx = r.center().x();
     drop.moveTo(cx, r.top());
@@ -36,8 +32,8 @@ void drawDrop(QPainter& p, const QRectF& r) {
                  cx - r.width() * 0.15, r.top() + r.height() * 0.30,
                  cx, r.top());
     QLinearGradient g(r.topLeft(), r.bottomRight());
-    g.setColorAt(0, QColor("#8FD8FF"));
-    g.setColorAt(1, QColor("#2D9CE6"));
+    g.setColorAt(0, accent.lighter(150));
+    g.setColorAt(1, accent.darker(110));
     p.setPen(Qt::NoPen);
     p.setBrush(g);
     p.drawPath(drop);
@@ -49,31 +45,36 @@ void drawDrop(QPainter& p, const QRectF& r) {
 
 namespace CatArt {
 
-void drawSign(QPainter& p, const QRectF& board, const QString& title, const QString& subtitle) {
+void drawSign(QPainter& p, const QRectF& board, const QString& title, const QString& subtitle,
+              const SignStyle& style) {
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
-    const double r = board.height() * 0.18;
+    const double r = board.height() * std::clamp(style.radius, 0.0, 0.5);
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(0, 0, 0, 55));
     p.drawRoundedRect(board.translated(0, board.height() * 0.05), r, r);
-    p.setPen(QPen(kAccent, std::max(4.0, board.height() * 0.035)));
+    p.setPen(QPen(style.accent, std::max(4.0, board.height() * 0.035)));
     QLinearGradient g(board.topLeft(), board.bottomLeft());
-    g.setColorAt(0, QColor("#FFFFFF"));
-    g.setColorAt(1, QColor("#E8F5FF"));
+    g.setColorAt(0, style.background);
+    g.setColorAt(1, style.background.darker(104));
     p.setBrush(g);
     p.drawRoundedRect(board, r, r);
 
+    QFont base = p.font();
+    if (!style.fontFamily.isEmpty()) base.setFamily(style.fontFamily);
+    p.setFont(base);
+
     const double dropSize = board.height() * 0.62;
     drawDrop(p, QRectF(board.left() + board.height() * 0.2, board.center().y() - dropSize / 2,
-                       dropSize * 0.72, dropSize));
+                       dropSize * 0.72, dropSize), style.accent);
 
     const double textLeft = board.left() + board.height() * 0.2 + dropSize * 0.72 + board.height() * 0.15;
     const double textWidth = board.right() - board.height() * 0.2 - textLeft;
     const QRectF titleRect(textLeft, board.top() + board.height() * 0.10, textWidth, board.height() * 0.45);
     const QRectF subRect(textLeft, board.top() + board.height() * 0.58, textWidth, board.height() * 0.30);
-    p.setPen(kTitle);
-    fitText(p, titleRect, title, int(board.height() * 0.42), true);
-    p.setPen(kSubtitle);
+    p.setPen(style.title);
+    fitText(p, titleRect, title, int(board.height() * 0.42), style.bold);
+    p.setPen(style.subtitle);
     fitText(p, subRect, subtitle, int(board.height() * 0.2), false);
     p.restore();
 }

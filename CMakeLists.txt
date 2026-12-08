@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(DesktopCat VERSION 1.1.1 LANGUAGES CXX)
+project(DesktopCat VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,7 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 QUIET COMPONENTS Widgets)
+find_package(Qt6 QUIET COMPONENTS Widgets Network)
 if(NOT Qt6_FOUND)
     message(FATAL_ERROR
         "Qt 6 development files were not found.\n"
@@ -37,6 +37,8 @@ set(SOURCES
     src/scheduler_window.cpp
     src/cat_window.cpp
     src/cat_art.cpp
+    src/app_settings.cpp
+    src/settings_dialog.cpp
     src/tray_manager.cpp
     src/meow_player.cpp
     resources/app.qrc
@@ -60,7 +62,7 @@ endif()
 add_executable(DesktopCat WIN32 ${SOURCES})
 set_target_properties(DesktopCat PROPERTIES OUTPUT_NAME "Cam")   # Cam.exe / Cam
 target_include_directories(DesktopCat PRIVATE src)
-target_link_libraries(DesktopCat PRIVATE Qt6::Widgets)
+target_link_libraries(DesktopCat PRIVATE Qt6::Widgets Qt6::Network)
 if(WIN32)
     target_link_libraries(DesktopCat PRIVATE winmm)
 endif()
@@ -97,7 +99,7 @@ if(WIN32)
     qt_generate_deploy_app_script(TARGET DesktopCat OUTPUT_SCRIPT DEPLOY_SCRIPT
         NO_UNSUPPORTED_PLATFORM_ERROR NO_TRANSLATIONS
         DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler --no-compiler-runtime
-            --skip-plugin-types generic,networkinformation,tls,iconengines
+            --skip-plugin-types generic,networkinformation,iconengines
             --exclude-plugins qsvg,qico)
     install(SCRIPT ${DEPLOY_SCRIPT})
 elseif(NOT APPLE)
@@ -122,7 +124,16 @@ if(WIN32)
     set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\Cam.exe")
     set(CPACK_NSIS_COMPRESSOR "/SOLID lzma")
     set(CPACK_NSIS_MODIFY_PATH OFF)
-    set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+    # Updating: a newer Setup.exe installs over the old one in the same folder.
+    # One constant registry key => every version shares a single "Cam" entry in
+    # Apps & features (the default key contains the version number).
+    set(CPACK_PACKAGE_VENDOR "Cam")
+    set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "Cam")
+    set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL OFF)
+    # Close a running Cam so its files can be replaced, and drop the version-named
+    # entries that earlier installers (1.1.0 / 1.1.1) registered.
+    set(CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS "nsExec::Exec 'taskkill /F /IM Cam.exe'\n  DeleteRegKey SHCTX 'Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\Cam 1.1.0'\n  DeleteRegKey SHCTX 'Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\Cam 1.1.1'\n  DeleteRegKey SHCTX 'Software\\\\Humanity\\\\Cam 1.1.1'\n  DeleteRegKey SHCTX 'Software\\\\Humanity\\\\Cam 1.1.0'")
+    set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "nsExec::Exec 'taskkill /F /IM Cam.exe'")
     set(CPACK_NSIS_MUI_ICON "${CMAKE_SOURCE_DIR}/resources/cat-mover.ico")
     set(CPACK_NSIS_MUI_UNIICON "${CMAKE_SOURCE_DIR}/resources/cat-mover.ico")
     set(CPACK_NSIS_MENU_LINKS "bin/Cam.exe" "Cam")
@@ -149,12 +160,14 @@ if(BUILD_TESTING)
         src/scheduler_window.cpp
         src/cat_window.cpp
         src/cat_art.cpp
+        src/app_settings.cpp
+        src/settings_dialog.cpp
         src/meow_player.cpp
         src/cuda_processor_cpu.cpp
         resources/app.qrc
     )
     target_include_directories(DesktopCatTests PRIVATE src)
-    target_link_libraries(DesktopCatTests PRIVATE Qt6::Widgets Qt6::Test)
+    target_link_libraries(DesktopCatTests PRIVATE Qt6::Widgets Qt6::Network Qt6::Test)
     if(WIN32)
         target_link_libraries(DesktopCatTests PRIVATE winmm)
     endif()

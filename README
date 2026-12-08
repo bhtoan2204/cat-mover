@@ -6,6 +6,9 @@
 
 - Giao diện pastel hiện đại, có ô ghi chú cho mỗi lịch (hiện trên bảng mèo cầm).
 - Chủ đề **nghỉ 5 phút, uống miếng nước**: khi đến giờ, GIF mèo thật (uống nước / ngáp / liếm lông, chọn ngẫu nhiên mỗi lần, làm từ video CC0 — script `tools/make_cat_gifs.sh`) phát giữa màn hình, nền là bản làm mờ của chính GIF đó, mèo kêu "meo meo" (tiếng mèo thật) và hiện bảng **NGHỈ 5 PHÚT NÀO!** cùng bong bóng nước. Nhấn **Mình uống nước rồi!** (hoặc Esc/Enter) để tắt, hoặc **Báo lại sau 5 phút**. Vẫn có thể chọn ảnh/GIF riêng. Nguồn ảnh/âm thanh (CC0) xem `CREDITS.md`.
+- **Tuỳ chỉnh** (nút ở góc phải trên cùng): đổi kích thước mèo (40–140%), âm lượng và file âm thanh riêng (WAV 16-bit), chữ trên bảng (tiêu đề/dòng phụ), font, in đậm, bộ màu có sẵn hoặc tự chọn màu, kiểu góc bo; có xem trước bảng và nút "Xem thử trên màn hình". Mọi thay đổi lưu ngay.
+- Thêm ảnh/GIF từ web: dán link (http/https) vào ô "Hoặc dán link ảnh/GIF từ web" rồi bấm **Tải link**, hoặc kéo link từ trình duyệt thả vào cửa sổ. App tự tải về (tối đa 50 MB), không cần tự lưu file.
+- **Cập nhật**: chạy `Cam-Setup` bản mới là cài đè lên bản cũ (tự tắt Cam đang chạy); lịch hẹn và cài đặt được giữ nguyên.
 - Upload GIF/ảnh riêng thay mèo: nút **Chọn ảnh/GIF** hoặc kéo thả file vào cửa sổ. File được sao chép vào thư mục dữ liệu của app (xóa file gốc cũng không sao), có ô xem trước, tối đa 50 MB.
 - Chạy ngầm trong system tray; tùy chọn tự chạy khi bật máy (`--background` để khởi động ẩn).
 - Hai kiểu hẹn: **Giờ cố định** (ngày giờ cụ thể, có thể lặp lại hằng ngày) và **Đếm ngược** (ví dụ 10 phút nữa, có nút chọn nhanh).

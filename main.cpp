@@ -9,7 +9,7 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setOrganizationName("Cat Mover");
     app.setApplicationName("Cat Mover");
-    app.setApplicationVersion("1.1.1");
+    app.setApplicationVersion("1.2.0");
     // Name shown to the user. (Organization/application names above stay as they are so
     // saved alarms keep loading from the same settings location.)
     app.setApplicationDisplayName("Cam");

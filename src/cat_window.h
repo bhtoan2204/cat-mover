@@ -6,6 +6,8 @@
 #include <QTimer>
 #include <QWidget>
 
+#include "app_settings.h"
+
 class MeowPlayer;
 class QPushButton;
 
@@ -48,6 +50,7 @@ private:
     bool m_hasCustom = false;
     int m_bundledIndex = -1;
 
+    AppSettings m_cfg = AppSettings::defaults();
     QString m_mediaPath;
     QString m_label;
     bool m_sound = true;
