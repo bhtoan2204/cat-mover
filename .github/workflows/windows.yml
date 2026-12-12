@@ -45,7 +45,12 @@ jobs:
         shell: pwsh
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $env:CAT_MOVER_MUTE = "1"
+          $env:QT_FORCE_STDERR_LOGGING = "1"
+          & build\DesktopCatTests.exe -o "-,txt" -vs 2>&1 | Write-Host
+          if ($LASTEXITCODE -ne 0) { Write-Host "tests exited with code $LASTEXITCODE"; exit 1 }
         shell: pwsh
 
       - name: Package installer (NSIS)
