@@ -124,7 +124,6 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
     m_fontBox = new QFontComboBox(lookParent);
     m_fontBox->setFontFilters(QFontComboBox::ScalableFonts);
-    m_fontBox->setWritingSystem(QFontDatabase::Vietnamese);
     m_fontBox->setMaxVisibleItems(12);
     m_fontBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_fontBox->setMinimumContentsLength(10);
